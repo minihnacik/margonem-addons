@@ -103,6 +103,12 @@
   const E = () => window.Engine;
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const first = (o, paths) => { for (const p of paths) { const v = get(o, p); if (v !== undefined && v !== null) return v; } return undefined; };
+  // buffs wojownika w grze = 9-bitowa maska (updateWarriorBuffs: r>>c&1, c=0..8). HIPOTEZA: bit c = EFFECTS[c] (combination, prepare, glare, curse, distract, stun, slow, haste, beast_mark) – weryfikacja: ST.buffNames()
+  const BUFF_BITS = EFFECTS.slice(0, 9);
+  function decodeBuffs(mask) {
+    if (mask && typeof mask === 'object') return mask;                                    // już obiekt {klucz: ile}
+    const o = {}, m = +mask || 0; for (let c = 0; c < BUFF_BITS.length; c++) if (m >> c & 1) o[BUFF_BITS[c]] = 1; return o;
+  }
   const adapter = {
     cfg: { turnFn: (b, me) => { try { const w = me && me._raw; if (!w || !w.$) return false; return !!(w.$.find ? w.$.find('.current-arrow').length : (w.$[0] || w.$).querySelector('.current-arrow')); } catch (err) { return false; } }, warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
     inBattle() { const b = get(E(), 'battle'); return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); },
@@ -113,7 +119,7 @@
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          effects: w.buffs || {}, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+          effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: !!(decodeBuffs(w.buffs).glare || decodeBuffs(w.buffs).stun || decodeBuffs(w.buffs).distract), preparing: decodeBuffs(w.buffs).prepare ? { name: '', phase: 0 } : null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -218,7 +224,7 @@
 
   function condText(cond, st) {                                                           // czytelna ocena warunku: jakie wartości odczytano i czy spełniony
     const c = cond || { type: 'none' }, t = c.type || 'none'; if (t === 'none') return 'warunek: brak';
-    const g = c.group || 'enemy', ws = pool(st, g), fm = w => w.name + ':' + (t === 'armor' ? (w.armorBroken ? 'zniszczony' : 'cały') : t === 'combo' ? w.combo : (t === 'effect' || t === 'no_effect') ? JSON.stringify(w.effects) : t === 'disabled' ? w.disabled : Math.round(w.hp) + '%');
+    const g = c.group || 'enemy', ws = pool(st, g), fm = w => w.name + ':' + (t === 'armor' ? (w.armorBroken ? 'zniszczony' : 'cały') : t === 'combo' ? w.combo : (t === 'effect' || t === 'no_effect') ? '[' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask : t === 'disabled' ? w.disabled : Math.round(w.hp) + '%');
     const par = ['pct', 'min', 'effect', 'armor', 'value', 'profs', 'count'].filter(k => c[k] !== undefined && c[k] !== '').map(k => k + '=' + c[k]).join(' ');
     return 'warunek ' + t + ' [' + g + '] ' + par + ' | odczyt: ' + (ws.map(fm).join(', ') || 'brak celów w grupie') + ' → ' + (condMet(c, st, () => 0) ? 'SPEŁNIONY' : 'niespełniony');
   }
@@ -236,7 +242,7 @@
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały')), cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały') + ' efekty [' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask), graczEfekty: st.me ? Object.keys(st.me.effects || {}) : null, cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
@@ -305,6 +311,12 @@
     Object.keys(b.warriorsList || {}).forEach(k => { const w = b.warriorsList[k], r = { key: k }; ['id', 'originalId', 'name', 'lvl', 'prof', 'npc', 'team', 'hp', 'mana', 'mana0', 'energy', 'energy0', 'act', 'focus', 'poolTime', 'fast', 'ac', 'sideLeft', 'tmpHpp', 'xPos', 'y'].forEach(f => { r[f] = sh(w[f]); });
       ['getHp', 'getHpMax', 'getHpp', 'isHero', 'hasZeroHpp'].forEach(f => { try { r[f] = sh(w[f]()); } catch (err) { r[f] = 'błąd'; } }); r.buffs = sh(w.buffs); out.warriors.push(r); });
     const s = JSON.stringify(out, null, 1); console.log('[ST warriorDump]', out); return s;
+  }
+  function buffNames() {                                                                  // nazwy 9 ikon efektów z gry (tip) w kolejności bitów – do weryfikacji mapowania BUFF_BITS
+    const e = E(), b = e && e.battle, J = window.jQuery || window.$; if (!b || !J || !J.fn || typeof J.fn.tip !== 'function') return 'brak jQuery/tip'; const n = [], old = J.fn.tip;
+    J.fn.tip = function (t) { n.push(String(t)); return this; };
+    try { b.updateWarriorBuffs(J('<div>'), 1, 511); } catch (err) { return 'błąd: ' + err.message; } finally { J.fn.tip = old; }
+    return n.map((t, i) => i + ' (' + BUFF_BITS[i] + '): ' + t.replace(/<[^>]+>/g, ' ').slice(0, 80));
   }
   let learning = null;
   function learn(on) {                                                                    // podsłuch komend wysyłanych do serwera (np. przy ruchu w walce)
@@ -454,7 +466,7 @@
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
