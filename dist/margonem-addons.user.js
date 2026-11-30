@@ -1137,7 +1137,7 @@ try {
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const first = (o, paths) => { for (const p of paths) { const v = get(o, p); if (v !== undefined && v !== null) return v; } return undefined; };
   const adapter = {
-    cfg: { warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: null },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
+    cfg: { warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
     inBattle() { const e = E(); return !!(e && e.battle && (e.battle.show || e.battle.isBattle || first(e, ['battle.warriorsList']))); },
     read() {                                                                             // → { allies, enemies, me, turn, myTurn }  (NIEZWERYFIKOWANE)
       const e = E(); const list = first(e, this.cfg.warriors) || {};
@@ -1233,7 +1233,8 @@ try {
     const e = E(), out = {};
     const keys = o => { const k = new Set(); let p = o; for (let i = 0; p && i < 3; i++, p = Object.getPrototypeOf(p)) Object.getOwnPropertyNames(p).forEach(x => k.add(x)); return [...k].filter(x => x !== 'constructor'); };
     const short = v => { try { const s = JSON.stringify(v, (k, x) => (typeof x === 'function' ? '[fn]' : x), 0); return s && s.length > 600 ? s.slice(0, 600) + '…' : s; } catch (err) { return '[cykl]'; } };
-    out.engineKeys = e ? Object.keys(e) : null;
+    out.engineKeys = e ? Object.keys(e).length + ' kluczy' : null;
+    out.battleLike = { engine: e ? Object.keys(e).filter(k => /battle|fight|warrior|combat/i.test(k)) : null, window: Object.keys(window).filter(k => /battle|fight|warrior|combat/i.test(k)).slice(0, 20) };
     out.battleKeys = e && e.battle ? keys(e.battle) : null;
     if (e && e.battle) {
       out.battleValues = {}; Object.keys(e.battle).slice(0, 60).forEach(k => { const v = e.battle[k]; out.battleValues[k] = typeof v === 'function' ? '[fn]' : short(v); });
