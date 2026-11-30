@@ -1166,24 +1166,29 @@ try {
     const lvl = +(d.lvl != null ? d.lvl : (d.level != null ? d.level : (d.points != null ? d.points : 0))) || 0, max = +(d.maxLvl || d.maxLevel || d.max || 0) || 0;
     return { id: String(id), name: String(name), icon: d.icon || d.img || d.iconUrl || '', lvl, max, learned: d.learned !== undefined ? !!d.learned : lvl > 0 };
   }
-  function fromEngine() {
-    const e = E(); if (!e) return [];
-    for (const p of SKILL_ROOTS) {
-      let r = get(e, p); if (!r) continue;
-      if (typeof r.getSkillList === 'function') { try { r = r.getSkillList(); } catch (err) {} } else if (r.list && typeof r.list === 'object') r = r.list; else if (r.skills && typeof r.skills === 'object') r = r.skills;
+  function fromEngine() {                                                                 // Engine.skills: getActiveSkills() = umiejętności do użycia (bez pasywnych)
+    const e = E(), sk = e && e.skills; if (!sk) return [];
+    for (const fn of ['getActiveSkills', 'getSkills', 'getBasicSkills']) {
+      if (typeof sk[fn] !== 'function') continue;
+      let r; try { r = sk[fn](); } catch (err) { continue; } if (!r) continue;
+      if (!Array.isArray(r) && typeof r === 'object' && r.list) r = r.list;
+      const items = Array.isArray(r) ? r.map((v, i) => [i, v]) : Object.entries(r);
+      const out = items.map(([k, v]) => normSkill(typeof v === 'object' ? v : { id: v }, k)).filter(Boolean); if (out.length) return out;
+    }
+    for (const p of SKILL_ROOTS) {                                                        // rezerwa: inne zgadywane ścieżki
+      let r = get(e, p); if (!r || typeof r !== 'object' || p === 'skills') continue;
       const items = Array.isArray(r) ? r.map((v, i) => [i, v]) : Object.entries(r);
       const out = items.map(([k, v]) => normSkill(v, k)).filter(Boolean); if (out.length) return out;
     }
     return [];
   }
-  function fromDom() {                                                                    // okno „Umiejętności”: kafelki z ikoną i poziomem x/y (nazwa zwykle tylko w opisie po kliknięciu)
-    const root = document.querySelector('.show-skills-window') || document.querySelector('.skills-window') || document;
-    const tiles = [...root.querySelectorAll('.skill, [class*="skill-item"], [data-skill-id], [data-skill]')]; const out = [], seen = new Set();
-    tiles.forEach((t, i) => {
-      const id = t.getAttribute('data-skill-id') || t.getAttribute('data-skill') || t.getAttribute('data-id') || t.id || ('dom' + i); if (seen.has(id)) return; seen.add(id);
-      const cs = getComputedStyle(t.querySelector('.icon, .skill-icon') || t), m = /url\(["']?([^"')]+)/.exec(cs.backgroundImage || '');
-      const txt = (t.textContent || '').trim(), lv = /(\d+)\s*\/\s*(\d+)/.exec(txt); const name = t.getAttribute('data-name') || t.getAttribute('title') || t.getAttribute('aria-label') || (lv ? '' : txt.slice(0, 40));
-      out.push({ id: String(id), name: name || ('Umiejętność ' + (out.length + 1)), icon: m ? m[1] : '', lvl: lv ? +lv[1] : 0, max: lv ? +lv[2] : 0, learned: lv ? +lv[1] > 0 : true });
+  function fromDom() {                                                                    // okno umiejętności/mistrzostwa: <div class="skill active" id="skill_<id>"> z ikoną icon-N i poziomem x/y
+    const tiles = [...document.querySelectorAll('.skills-window .skill')]; const out = [], seen = new Set();
+    tiles.forEach(t => {
+      const m = /^skill_(-?\d+)$/.exec(t.id || ''); if (!m || seen.has(m[1])) return; seen.add(m[1]);
+      const lab = t.querySelector('label'), lv = lab && /(\d+)\s*\/\s*(\d+)/.exec(lab.textContent), ic = t.querySelector('.skill-icon'), cm = ic && /icon-(-?\d+)/.exec(ic.className);
+      const bg = ic ? /url\(["']?([^"')]+)/.exec(getComputedStyle(ic).backgroundImage || '') : null;
+      out.push({ id: m[1], name: t.getAttribute('data-name') || ('Umiejętność ' + m[1]), icon: bg ? bg[1] : '', iconCls: cm ? 'icon-' + cm[1] : '', lvl: lv ? +lv[1] : 0, max: lv ? +lv[2] : 0, learned: lv ? +lv[1] > 0 : true, tip: t.getAttribute('tip-id') });
     });
     return out;
   }
@@ -1198,9 +1203,11 @@ try {
   function skillsProbe() {                                                                // zrzut do kalibracji: otwórz okno umiejętności i wywołaj SpellTrigger.skillsProbe()
     const e = E(), out = {}; const short = v => { try { const s = JSON.stringify(v, (k, x) => (typeof x === 'function' ? '[fn]' : x)); return s && s.length > 700 ? s.slice(0, 700) + '…' : s; } catch (err) { return '[cykl]'; } };
     out.engineRoots = SKILL_ROOTS.map(p => { const v = e && get(e, p); return { path: p, type: v === undefined ? 'brak' : typeof v, keys: v && typeof v === 'object' ? Object.getOwnPropertyNames(Object.getPrototypeOf(v) || {}).concat(Object.keys(v)).slice(0, 40) : null, sample: v && typeof v === 'object' ? short(v) : null }; });
+    out.getters = {}; ['getActiveSkills', 'getSkills', 'getBasicSkills', 'getGroupedSkills'].forEach(f => { try { const r = e && e.skills && typeof e.skills[f] === 'function' ? e.skills[f]() : undefined; out.getters[f] = r === undefined ? 'brak' : short(r); } catch (err) { out.getters[f] = 'błąd: ' + err.message; } });
+    try { const sk = e && e.skills, a = sk && sk.getActiveSkills && sk.getActiveSkills(); const one = a && (Array.isArray(a) ? a[0] : a[Object.keys(a)[0]]); out.tipSample = one && sk.getTipSkill ? String(sk.getTipSkill(one)).slice(0, 600) : null; } catch (err) { out.tipSample = 'błąd: ' + err.message; }
     out.heroKeys = e && e.hero ? Object.keys(e.hero).filter(k => /skill|spell|class|prof/i.test(k)) : null;
     out.heroD = e && e.hero && e.hero.d ? { prof: e.hero.d.prof, lvl: e.hero.d.lvl, skillKeys: Object.keys(e.hero.d).filter(k => /skill|spell/i.test(k)) } : null;
-    const win = document.querySelector('.show-skills-window') || document.querySelector('.skills-window');
+    const win = document.querySelector('.skills-window');
     out.domWindow = win ? win.className : 'brak (otwórz okno umiejętności)';
     const t = win ? win.querySelector('.skill, [class*="skill"]') : null; out.domTileSample = t ? t.outerHTML.slice(0, 900) : null;
     out.parsed = readSkills(true).slice(0, 5);
