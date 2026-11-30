@@ -1162,6 +1162,7 @@ try {
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
+      if (id === '-1' && target && target.ally) return 'zwykły atak działa tylko na wroga (w ruchu ustawiono cel: gracz/sojusznik)';
       if (this.cd[id] > 0) return 'cooldown gry (' + this.cd[id] + ')';
       try { if (typeof b.checkDisabled === 'function' && b.checkDisabled(id)) return 'umiejętność wyłączona w walce'; } catch (err) {}
       let sk; try { const all = b.getAllBattleSkill(); sk = all && all[id]; } catch (err) {}
@@ -1182,7 +1183,7 @@ try {
       const req = this.requests()[id];
       if (req) { let one = false; try { one = !!(b && b.isOneStepId && b.isOneStepId(+id)); } catch (err) {} cmd = req + (one ? '' : tid); }
       else if (id === '-2') cmd = 'fight&a=move';
-      else if (id === '-1') return false;                                                  // nieznana komenda zwykłego ataku – nie zgadujemy (ST.learn(), potem ręczny atak)
+      else if (id === '-1') cmd = 'fight&a=strike&id=' + tid;                              // zwykły atak (komenda z kodu gry), gdy brak go na pasku
       else { const tpl = adapter.cfg.castCmd; if (!tpl) return false; cmd = tpl.replace('{skill}', id).replace('{target}', tid); }
       this.last = cmd; window._g(cmd, function () {}); return true;
     }
