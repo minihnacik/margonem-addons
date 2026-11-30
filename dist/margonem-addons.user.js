@@ -1409,7 +1409,7 @@ try {
     const g = el('div'); g.className = 'st-grid';
     keys.forEach(k => {
       let n;
-      if (k === 'effect') n = sel(EFFECTS.map(x => [x, EFFECT_LABEL[x] || (x + ' (brak odczytu)')]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); });
+      if (k === 'effect') { if (!obj.effect) { obj.effect = EFFECTS[0]; save(); } n = sel(EFFECTS.map(x => [x, EFFECT_LABEL[x] || (x + ' (brak odczytu)')]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); }); }
       else if (k === 'armor') n = sel([['true', 'tak'], ['false', 'nie']], String(obj.armor !== false && obj.armor !== 'false'), v => { obj.armor = v === 'true'; save(); });
       else n = inp(obj[k], v => { obj[k] = v; save(); });
       g.appendChild(field(PARAM_LABEL[k] || k, n));
@@ -1420,7 +1420,7 @@ try {
     if (editor) editor.w.remove();
     const e = win('Edytor ruchu', 'left:30px;top:50px;width:270px'); editor = e;
     const x = el('button', '✕', () => { e.w.remove(); editor = null; settingsRender && settingsRender(); }); x.className = 'st-ic'; e.h.appendChild(x);
-    mv.cond = mv.cond || { type: 'none', group: 'self' }; mv.method = mv.method || { type: 'priority' }; mv.group = mv.group || 'self';
+    mv.cond = mv.cond || { type: 'none', group: 'self' }; mv.cond.group = mv.cond.group || 'self'; mv.method = mv.method || { type: 'priority' }; mv.group = mv.group || 'self'; save();
     function draw() {
       e.body.textContent = '';
       const top = el('div'); top.className = 'st-row'; const ic = el('div', (mv.skill || '?').toString().slice(0, 1).toUpperCase()); ic.className = 'st-icon'; ic.style.flex = 'none';
@@ -1503,7 +1503,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, render: () => settingsRender && settingsRender() };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
