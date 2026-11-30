@@ -1166,21 +1166,18 @@ try {
     const lvl = +(d.lvl != null ? d.lvl : (d.level != null ? d.level : (d.points != null ? d.points : 0))) || 0, max = +(d.maxLvl || d.maxLevel || d.max || 0) || 0;
     return { id: String(id), name: String(name), icon: d.icon || d.img || d.iconUrl || '', lvl, max, learned: d.learned !== undefined ? !!d.learned : lvl > 0 };
   }
-  function fromEngine() {                                                                 // Engine.skills: getActiveSkills() = umiejętności do użycia (bez pasywnych)
-    const e = E(), sk = e && e.skills; if (!sk) return [];
-    for (const fn of ['getActiveSkills', 'getSkills', 'getBasicSkills']) {
-      if (typeof sk[fn] !== 'function') continue;
-      let r; try { r = sk[fn](); } catch (err) { continue; } if (!r) continue;
-      if (!Array.isArray(r) && typeof r === 'object' && r.list) r = r.list;
-      const items = Array.isArray(r) ? r.map((v, i) => [i, v]) : Object.entries(r);
-      const out = items.map(([k, v]) => normSkill(typeof v === 'object' ? v : { id: v }, k)).filter(Boolean); if (out.length) return out;
-    }
-    for (const p of SKILL_ROOTS) {                                                        // rezerwa: inne zgadywane ścieżki
-      let r = get(e, p); if (!r || typeof r !== 'object' || p === 'skills') continue;
-      const items = Array.isArray(r) ? r.map((v, i) => [i, v]) : Object.entries(r);
-      const out = items.map(([k, v]) => normSkill(v, k)).filter(Boolean); if (out.length) return out;
-    }
-    return [];
+  function fromEngine() {                                                                 // Engine.skills: getActiveSkills() → [id…]; dane (nazwa, poziom, opis) w getSkills() i getBasicSkills() pod kluczem "skill_<id>"
+    const e = E(), sk = e && e.skills; if (!sk || typeof sk.getActiveSkills !== 'function') return [];
+    let ids, data = {}; try { ids = sk.getActiveSkills(); } catch (err) { return []; }
+    ['getSkills', 'getBasicSkills'].forEach(f => { try { if (typeof sk[f] === 'function') Object.assign(data, sk[f]() || {}); } catch (err) {} });
+    if (!Array.isArray(ids)) ids = Object.keys(ids || {});
+    return ids.map(id => {
+      const d = data['skill_' + id] || data[id]; if (!d || !d.name) return null;
+      const m = /(\d+)\s*\/\s*(\d+)/.exec(String(d.lvl || '')), lvl = m ? +m[1] : (+d.cLvl || 0), max = m ? +m[2] : (+d.mLvl || 0);
+      const tile = document.getElementById('skill_' + id), ic = tile && tile.querySelector('.skill-icon');
+      const bg = ic ? /url\(["']?([^"')]+)/.exec(getComputedStyle(ic).backgroundImage || '') : null;
+      return { id: String(d.id != null ? d.id : id), name: String(d.name), icon: bg ? bg[1] : '', lvl, max, learned: lvl > 0, desc: d.desc || '', stats: d.allStats || null };
+    }).filter(Boolean);
   }
   function fromDom() {                                                                    // okno umiejętności/mistrzostwa: <div class="skill active" id="skill_<id>"> z ikoną icon-N i poziomem x/y
     const tiles = [...document.querySelectorAll('.skills-window .skill')]; const out = [], seen = new Set();
