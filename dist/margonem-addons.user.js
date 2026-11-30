@@ -1164,16 +1164,17 @@ try {
     skills() { return readSkills(); },                                                   // → [{ id, name, icon, lvl, max }] – umiejętności postaci (Engine, a w razie braku okno umiejętności)
     hook() {                                                                             // podsłuch cooldownów gry: manageCooldowns([[id, left], …])
       const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
-      const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; }); } catch (err) {} return o.apply(this, arguments); };
+      const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; adapter.cdTurn = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; adapter.cdTurn[String(x[0])] = mem.turn || 0; }); adapter.cdAt = Date.now(); } catch (err) {} return o.apply(this, arguments); };
       const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
       const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function () { try { adapter.flag = true; adapter.sig.nt++; } catch (err) {} return nt.apply(this, arguments); };
     },
-    cd: {}, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, arrow: 0 },
+    cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? Math.max(0, l - ((mem.turn || 0) - (this.cdTurn[String(id)] || 0))) : 0; },     // cooldown gry malejący z każdą moją turą (gra nie zawsze odświeża ostatnią wartość)
+    flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, arrow: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
       if (id === '-1' && target && target.ally) return 'zwykły atak działa tylko na wroga (w ruchu ustawiono cel: gracz/sojusznik)';
-      if (this.cd[id] > 0) return 'cooldown gry (' + this.cd[id] + ')';
+      if (this.cdLeft(id) > 0) return 'cooldown gry (zostało ' + this.cdLeft(id) + ', ostatnio podane przez grę: ' + this.cd[id] + ')';
       try { if (typeof b.checkDisabled === 'function' && b.checkDisabled(id)) return 'umiejętność wyłączona w walce'; } catch (err) {}
       let sk; try { const all = b.getAllBattleSkill(); sk = all && all[id]; } catch (err) {}
       if (!sk) return (id === '-1' || id === '-2') ? 'ok' : 'brak umiejętności w walce (nieopanowana / nie ma jej na pasku?)';
@@ -1279,7 +1280,7 @@ try {
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały') + ' efekty [' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask), graczEfekty: st.me ? Object.keys(st.me.effects || {}) : null, cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały') + ' efekty [' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask), graczEfekty: st.me ? Object.keys(st.me.effects || {}) : null, cooldownyGry: adapter.cd, cooldownyGryTury: adapter.cdTurn, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
@@ -1503,7 +1504,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, render: () => settingsRender && settingsRender() };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, render: () => settingsRender && settingsRender(), mem: () => mem };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
