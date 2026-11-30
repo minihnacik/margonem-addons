@@ -1371,6 +1371,18 @@ try {
     try { b.updateWarriorBuffs(J('<div>'), 1, 511); } catch (err) { return 'błąd: ' + err.message; } finally { J.fn.tip = old; }
     return n.map((t, i) => i + ' (' + BUFF_BITS[i] + '): ' + t.replace(/<[^>]+>/g, ' ').slice(0, 80));
   }
+  // ---- podsłuch danych walki z serwera: ST.dataTap() → rzuć umiejętność / poczekaj kilka tur → ST.dataTap(false) → copy(ST.dataTapLog()) ----
+  let tapOn = null, tapLog = [];
+  function dataTap(on) {
+    const b = get(E(), 'battle'); if (!b) return 'brak Engine.battle';
+    if (on === false) { if (tapOn) { Object.keys(tapOn).forEach(k => { b[k] = tapOn[k]; }); tapOn = null; } return 'zatrzymano, wpisów: ' + tapLog.length; }
+    if (tapOn) return 'już działa'; tapLog = []; tapOn = {}; const t0 = Date.now();
+    const seen = new WeakSet(), rep = (k, v) => { if (typeof v === 'function' || v === window) return undefined; if (v && typeof v === 'object') { if (v.nodeType || v.jquery) return '[dom]'; if (seen.has(v)) return '[cykl]'; seen.add(v); } return v; };
+    ['update', 'updateData', 'infoUpdate', 'updateWarriors', 'newTurn', 'manageCooldowns'].forEach(fn => { const o = b[fn]; if (typeof o !== 'function') return; tapOn[fn] = o;
+      b[fn] = function () { try { if (tapLog.length < 120) { let j; try { j = JSON.stringify(Array.from(arguments), rep); } catch (err) { j = '[błąd]'; } tapLog.push(((Date.now() - t0) / 1000).toFixed(1) + 's ' + fn + ': ' + (j || '').slice(0, 1800)); } } catch (err) {} return o.apply(this, arguments); }; });
+    return 'podsłuch włączony (update, updateData, infoUpdate, updateWarriors, newTurn, manageCooldowns)';
+  }
+  const dataTapLog = () => tapLog.join('\n');
   let learning = null;
   function learn(on) {                                                                    // podsłuch komend wysyłanych do serwera (np. przy ruchu w walce)
     if (on === false) { if (learning) { window._g = learning.orig; learning = null; } return 'wyłączono'; }
@@ -1519,7 +1531,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, render: () => settingsRender && settingsRender(), mem: () => mem };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
