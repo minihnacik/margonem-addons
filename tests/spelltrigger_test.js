@@ -46,8 +46,13 @@ let r = L.chooseFromSet(set, st, mem); ok(r.skill === 'heal' && r.target === all
 const st2 = { allies: [me, W({ id: 2, ally: true, hp: 90 })], enemies: st.enemies };
 r = L.chooseFromSet(set, st2, mem); ok(r.skill === 'curse' && r.target === e3, 'zestaw: dalej klątwa na najwyższym poziomie'); L.recordUse(mem, r.idx);
 mem.turn = 2; r = L.chooseFromSet(set, st2, mem); ok(r.skill === 'bolt', 'limit 1 wyczerpany → następny ruch'); L.recordUse(mem, r.idx);
-mem.turn = 3; r = L.chooseFromSet(set, st2, mem); ok(r === null, 'odnowienie 2 tury blokuje ruch');
-mem.turn = 4; r = L.chooseFromSet(set, st2, mem); ok(r && r.skill === 'bolt', 'po odnowieniu ruch wraca');
+mem.turn = 3; r = L.chooseFromSet(set, st2, mem); ok(r === null, 'odnowienie 2: 1. kolejny ruch zablokowany');
+mem.turn = 4; r = L.chooseFromSet(set, st2, mem); ok(r === null, 'odnowienie 2: 2. kolejny ruch zablokowany');
+mem.turn = 5; r = L.chooseFromSet(set, st2, mem); ok(r && r.skill === 'bolt', 'po odnowieniu ruch wraca (3. ruch po użyciu)');
+// scenariusz użytkownika: T(cd3) Z(cd1) N(cd0) → T Z N Z T Z N Z T
+{ const m = (s, cd) => ({ skill: s, cooldown: cd, limit: 0, cond: { type: 'none' }, group: 'enemy', method: { type: 'lvl_max' } }); const S = { moves: [m('T', 3), m('Z', 1), m('N', 0)] }, mm = L.newMem(), o = [];
+  for (let t = 1; t <= 9; t++) { mm.turn = t; const x = L.chooseFromSet(S, { allies: [me], enemies: [e1] }, mm); L.recordUse(mm, x.idx); o.push(x.skill); }
+  ok(o.join(' ') === 'T Z N Z T Z N Z T', 'cooldowny jak w opisie użytkownika: ' + o.join(' ')); }
 r = L.chooseFromSet(set, st2, L.newMem(), (s) => s !== 'curse'); ok(r.skill === 'bolt', 'can() (np. mana) pomija niemożliwy ruch');
 r = L.chooseFromSet({ moves: [{ skill: 'x', cond: { type: 'preparing', group: 'enemy' }, group: 'enemy', method: { type: 'interrupt' } }] }, { allies: [me], enemies: [e4] }, L.newMem());
 ok(r && r.yield, 'przerwij atak → ruch oddany graczowi');

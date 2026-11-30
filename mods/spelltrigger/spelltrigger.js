@@ -77,7 +77,7 @@
     for (let i = 0; i < set.moves.length; i++) {
       const mv = set.moves[i]; if (!mv.skill) continue;
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) continue;
-      if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] < mv.cooldown) continue;   // odnowienie addonu liczone w turach
+      if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) continue;   // cooldown dodatku = tyle KOLEJNYCH ruchów gracza zablokowanych (cd 3 → użycie w turze 1, wolne dopiero w turze 5)
       if (!condMet(mv.cond, state, rnd)) continue;
       if (mv.method && mv.method.type === 'interrupt') return { yield: true, idx: i };                       // „przerwij atak”: oddaj ruch graczowi
       const t = pickTarget(mv.method, mv.group || 'enemy', state); if (!t) continue;
@@ -213,7 +213,7 @@
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) return out.push(tag + ': limit użyć');
-      if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] < mv.cooldown) return out.push(tag + ': cooldown dodatku');
+      if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) return out.push(tag + ': cooldown dodatku');
       if (!condMet(mv.cond, st, () => 0)) return out.push(tag + ': warunek niespełniony');
       const t = pickTarget(mv.method, mv.group || 'enemy', st); if (!t) return out.push(tag + ': brak celu (' + (st.enemies.length) + ' wrogów, ' + (st.allies.length) + ' sojuszników)');
       const w = adapter.canWhy(mv.skill, t); out.push(tag + ' → ' + (t.name || t.id) + ': ' + w);
