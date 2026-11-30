@@ -71,4 +71,10 @@ ok(L.pickTarget({ type: 'priority' }, 'self', stS) === lowMe, 'cel: gracz');
   ok(!cast(E(7, { slow: 1 })), 'czas trwania: po 7 turach wroga efekt jeszcze trwa');
   ok(cast(E(8, { slow: 1 })), 'czas trwania: po 8 turach wroga rzuca ponownie mimo slow z krytyka');
   ok(!cast(E(9, { slow: 1 })) && cast(E(10, {})), 'czas trwania: slow zszedł (np. rozproszony) – rzuca od razu'); }
+// dane z dodatku rysującego efekty nad wrogiem (ikona umiejętności + pozostałe tury + „moje”) mają pierwszeństwo przed licznikiem
+{ const S = { moves: [{ skill: '123', cooldown: 0, limit: 0, cond: { type: 'no_effect', group: 'enemy', effect: 'slow', turns: 8 }, group: 'enemy', method: { type: 'priority' } }] };
+  const go = en => !!L.chooseFromSet(S, { allies: [me], enemies: [en] }, L.newMem());
+  ok(!go(W({ id: 40, effects: { slow: 1 }, bh: [{ id: '123', turns: 5, own: true }] })), 'dodatek: Szadź jeszcze 5 tur – nie rzuca');
+  ok(go(W({ id: 40, effects: { slow: 1 }, bh: [{ id: '247', turns: 2, own: true }] })), 'dodatek: slow z krytyka, bez Szadzi – rzuca');
+  ok(go(W({ id: 40, effects: { slow: 1 }, bh: [{ id: '123', turns: 5, own: false }] })), 'dodatek: cudza Szadź – rzuca'); }
 console.log(fail ? fail + ' BŁĘDÓW' : 'wszystko OK'); process.exit(fail ? 1 : 0);

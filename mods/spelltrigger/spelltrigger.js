@@ -81,8 +81,10 @@
     const c = mv.cond || { type: 'none' }, dur = num(c.turns, 0);
     if (dur > 0 && (c.type === 'no_effect' || c.type === 'effect')) {
       const ws = pool(state, c.group || 'enemy'), min = num(c.min, 1), mk = (mem.mark && mem.mark[i]) || {};
-      const own = w => mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur, has = w => !!(w.effects && w.effects[c.effect] > 0);
-      return ws.filter(w => c.type === 'no_effect' ? (!has(w) || !own(w)) : (has(w) && own(w))).length >= min;
+      const own = w => Array.isArray(w.bh) ? w.bh.some(e => String(e.id) === String(mv.skill) && e.turns > 0 && e.own !== false)      // dane z dodatku rysującego ikony efektów nad wrogiem (ikona umiejętności + pozostałe tury + „moje”)
+        : mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur;                                                                       // bez niego: własny licznik tur celu
+      const has = w => Array.isArray(w.bh) ? own(w) : !!(w.effects && w.effects[c.effect] > 0);
+      return ws.filter(w => c.type === 'no_effect' ? (Array.isArray(w.bh) ? !own(w) : (!has(w) || !own(w))) : (has(w) && own(w))).length >= min;
     }
     return condMet(c, state, rnd);
   }
@@ -137,6 +139,10 @@
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
           turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+      try { const anyBh = document.querySelector('.mga-bh-effects'); if (anyBh) adapter.bhSeen = true;   // zewnętrzny dodatek pokazuje nad wrogiem ikonę umiejętności i pozostałe tury
+        if (adapter.bhSeen) arr.forEach(w => { if (w.ally) return; const $w = w._raw && w._raw.$ && (w._raw.$.jquery ? w._raw.$ : window.$(w._raw.$)); if (!$w || !$w.find) return; const out = [];
+          $w.find('.mga-bh-effect').each(function () { const ic = this.querySelector('[class*="icon-"]'), m = ic && /icon-(-?\d+)/.exec(ic.className), t = this.querySelector('.mga-bh-turns'); if (m) out.push({ id: m[1], turns: t ? parseInt(t.textContent, 10) || 0 : 1, own: /mga-bh-own/.test(this.className) }); });
+          w.bh = out; }); } catch (err) {}
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -152,7 +158,7 @@
       const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id); adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.curId = k; adapter.pend[k] = true; const me = get(E(), 'battle.warriorsList'); const isMe = me && me[k] && typeof me[k].isHero === 'function' && me[k].isHero(); adapter.seq = (adapter.seq + (isMe ? 'G' : 'W' + (+k < 0 ? '' : '+'))).slice(-90); } } catch (err) {} return nt.apply(this, arguments); };   // newTurn(id wojownika) – licznik tur każdego wojownika (gracz może mieć kilka tur na jedną turę wroga)
     },
     cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? l : 0; },     // gra wysyła pełną listę cooldownów po każdej akcji (liczone w ruchach gracza)
-    turnOf: {}, pend: {}, slowBase: {}, slowOwn: {}, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
+    turnOf: {}, pend: {}, slowBase: {}, slowOwn: {}, bhSeen: false, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
