@@ -1241,7 +1241,7 @@ try {
   const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, widgetOpen: store.widgetOpen, minimized: store.minimized, pos: store.pos, castCmd: adapter.cfg.castCmd }); };
   const log = (...a) => { console.log('[ST]', ...a); if (logEl) { logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 6).join('\n'); } };
 
-  let tries = 0, castDone = false, castAt = 0;
+  let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
@@ -1263,8 +1263,9 @@ try {
     adapter.hook(); const st = adapter.read();
     try { const pl = st.me && st.me._raw.poolTime && +st.me._raw.poolTime.left; if (pl != null && adapter.poolLast != null && pl > adapter.poolLast) { adapter.flag = true; adapter.sig.pool++; } if (pl != null) adapter.poolLast = pl; } catch (err) {}
     const newTurnSignal = adapter.flag; adapter.flag = false;                              // nowa tura (licznik ruchu / newTurn / pula czasu wzrosły) – nawet gdy strzałka zostaje na graczu
-    if (!st.myTurn) { lastTurn = null; tries = 0; castDone = false; return; }
-    if (castDone && newTurnSignal && Date.now() - castAt > 400) { castDone = false; lastTurn = null; }
+    if (!st.myTurn) { lastTurn = null; tries = 0; castDone = false; rearmAt = 0; return; }
+    if (castDone && newTurnSignal && !rearmAt) rearmAt = Date.now() + 250;                // sygnał po moim ruchu = gra poszła dalej; krótka zwłoka, by strzałka zdążyła się zaktualizować
+    if (castDone && rearmAt && Date.now() >= rearmAt) { castDone = false; lastTurn = null; rearmAt = 0; }
     if (castDone) return;
     if (lastTurn !== 'mine') { lastTurn = 'mine'; tries = 0; mem.turn = (mem.turn || 0) + 1; }
     if (tries >= 6) return; tries++;                                                      // powtórki przez ~2 s: energia/cooldowny mogą odświeżyć się chwilę po pojawieniu się strzałki
@@ -1273,7 +1274,7 @@ try {
     if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) recordUse(mem, mv.idx); } }
     if (!mv) { if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id);
-    castDone = true; castAt = Date.now(); if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
+    castDone = true; castAt = Date.now(); rearmAt = 0; adapter.flag = false; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
   }
 
   function probe() {                                                                      // zrzut struktury walki do kalibracji adaptera
