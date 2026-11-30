@@ -122,8 +122,10 @@
     hook() {                                                                             // podsłuch cooldownów gry: manageCooldowns([[id, left], …])
       const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
       const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; }); } catch (err) {} return o.apply(this, arguments); };
+      const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
+      const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function () { try { adapter.flag = true; adapter.sig.nt++; } catch (err) {} return nt.apply(this, arguments); };
     },
-    cd: {},
+    cd: {}, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, arrow: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
@@ -206,7 +208,7 @@
   const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, widgetOpen: store.widgetOpen, minimized: store.minimized, pos: store.pos, castCmd: adapter.cfg.castCmd }); };
   const log = (...a) => { console.log('[ST]', ...a); if (logEl) { logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 6).join('\n'); } };
 
-  let tries = 0, castDone = false;
+  let tries = 0, castDone = false, castAt = 0;
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
@@ -220,12 +222,16 @@
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
     if (!store.active || !adapter.inBattle()) { lastTurn = null; return; }
-    adapter.hook(); const st = adapter.read(); if (!st.myTurn) { lastTurn = null; tries = 0; castDone = false; return; }
+    adapter.hook(); const st = adapter.read();
+    try { const pl = st.me && st.me._raw.poolTime && +st.me._raw.poolTime.left; if (pl != null && adapter.poolLast != null && pl > adapter.poolLast) { adapter.flag = true; adapter.sig.pool++; } if (pl != null) adapter.poolLast = pl; } catch (err) {}
+    const newTurnSignal = adapter.flag; adapter.flag = false;                              // nowa tura (licznik ruchu / newTurn / pula czasu wzrosły) – nawet gdy strzałka zostaje na graczu
+    if (!st.myTurn) { lastTurn = null; tries = 0; castDone = false; return; }
+    if (castDone && newTurnSignal && Date.now() - castAt > 400) { castDone = false; lastTurn = null; }
     if (castDone) return;
     if (lastTurn !== 'mine') { lastTurn = 'mine'; tries = 0; mem.turn = (mem.turn || 0) + 1; }
     if (tries >= 6) return; tries++;                                                      // powtórki przez ~2 s: energia/cooldowny mogą odświeżyć się chwilę po pojawieniu się strzałki
@@ -234,7 +240,7 @@
     if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) recordUse(mem, mv.idx); } }
     if (!mv) { if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id);
-    castDone = true; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
+    castDone = true; castAt = Date.now(); if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
   }
 
   function probe() {                                                                      // zrzut struktury walki do kalibracji adaptera
