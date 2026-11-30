@@ -216,21 +216,27 @@
   const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, widgetOpen: store.widgetOpen, minimized: store.minimized, pos: store.pos, castCmd: adapter.cfg.castCmd }); };
   const log = (...a) => { console.log('[ST]', ...a); if (logEl) { logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 6).join('\n'); } };
 
+  function condText(cond, st) {                                                           // czytelna ocena warunku: jakie wartości odczytano i czy spełniony
+    const c = cond || { type: 'none' }, t = c.type || 'none'; if (t === 'none') return 'warunek: brak';
+    const g = c.group || 'enemy', ws = pool(st, g), fm = w => w.name + ':' + (t === 'armor' ? (w.armorBroken ? 'zniszczony' : 'cały') : t === 'combo' ? w.combo : (t === 'effect' || t === 'no_effect') ? JSON.stringify(w.effects) : t === 'disabled' ? w.disabled : Math.round(w.hp) + '%');
+    const par = ['pct', 'min', 'effect', 'armor', 'value', 'profs', 'count'].filter(k => c[k] !== undefined && c[k] !== '').map(k => k + '=' + c[k]).join(' ');
+    return 'warunek ' + t + ' [' + g + '] ' + par + ' | odczyt: ' + (ws.map(fm).join(', ') || 'brak celów w grupie') + ' → ' + (condMet(c, st, () => 0) ? 'SPEŁNIONY' : 'niespełniony');
+  }
   let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) return out.push(tag + ': limit użyć');
       if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) return out.push(tag + ': cooldown dodatku');
-      if (!condMet(mv.cond, st, () => 0)) return out.push(tag + ': warunek niespełniony');
+      if (!condMet(mv.cond, st, () => 0)) return out.push(tag + ': ' + condText(mv.cond, st));
       const t = pickTarget(mv.method, mv.group || 'enemy', st); if (!t) return out.push(tag + ': brak celu (' + (st.enemies.length) + ' wrogów, ' + (st.allies.length) + ' sojuszników)');
-      const w = adapter.canWhy(mv.skill, t); out.push(tag + ' → ' + (t.name || t.id) + ': ' + w);
+      const w = adapter.canWhy(mv.skill, t); out.push(tag + ' → ' + (t.name || t.id) + ': ' + w + ' | ' + condText(mv.cond, st));
     }); return out;
   }
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały')), cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
@@ -248,7 +254,7 @@
     let mv = nextFromQueue(store.queue, st, can, store.repeat), set = store.sets.find(s => s.id === store.selected);
     if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) recordUse(mem, mv.idx); } }
     if (!mv) { if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
-    log('ruch:', mv.skill, '→', mv.target.name || mv.target.id);
+    log('ruch:', mv.skill, '→', mv.target.name || mv.target.id, '|', condText((set && set.moves[mv.idx] ? set.moves[mv.idx].cond : null), st));
     castDone = true; castAt = Date.now(); rearmAt = 0; adapter.flag = false; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
   }
 
