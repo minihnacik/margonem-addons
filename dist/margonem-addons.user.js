@@ -1285,6 +1285,14 @@ try {
   }
   let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
   const hist = [];                                                                         // rejestr decyzji (ST.history()) – działa w tle, bez zatrzymywania dodatku
+  function buffDump() {                                                                   // diagnostyka: skąd gra bierze efekty na wrogu (ikony, tooltipy, pola obiektu) → copy(JSON.stringify(ST.buffDump(), null, 1))
+    const b = get(E(), 'battle'), out = {}; if (!b || !b.warriorsList) return 'brak walki';
+    Object.keys(b.warriorsList).forEach(k => { const w = b.warriorsList[k], o = out[k] = { name: w.name, team: w.team, buffs: w.buffs, pola: {}, dom: [] };
+      try { Object.keys(w).forEach(f => { if (/buff|effect|slow|turn|stack|debuff|status|aura|dur/i.test(f)) { let v = w[f]; try { v = JSON.parse(JSON.stringify(v, (kk, vv) => (typeof vv === 'function' || (vv && (vv.nodeType || vv.jquery))) ? undefined : vv)); } catch (e2) { v = String(v).slice(0, 120); } o.pola[f] = v; } }); } catch (err) {}
+      try { const $w = w.$ && (w.$.jquery ? w.$ : window.$(w.$)); if ($w) $w.find('[class*="buff"],[class*="effect"],[class*="icon"]').each(function () { const t = this; o.dom.push({ cls: t.className, tip: t.getAttribute('tip') || t.getAttribute('data-tip') || t.getAttribute('tip-id') || (window.$(t).data && window.$(t).data('tip')) || null, txt: (t.textContent || '').trim().slice(0, 60), html: t.outerHTML.slice(0, 300) }); }); } catch (err) {}
+    });
+    return out;
+  }
   const durCache = {};
   function skillDur(id) {                                                                 // „na 8 tur” z opisu umiejętności w grze (0 = brak informacji)
     id = String(id); if (durCache[id] !== undefined) return durCache[id];
@@ -1547,7 +1555,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, history: () => hist.join('\n'), skillDur, buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, history: () => hist.join('\n'), skillDur, buffDump, buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
