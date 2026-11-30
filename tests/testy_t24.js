@@ -1,0 +1,45 @@
+require('./testy_mock.js');
+Engine.map.d.id=33; Engine.hero.d.x=43;Engine.hero.d.y=92; Engine.hero.d.lvl=55;
+const L=`1. [Eder](x)
+2. [Pracownia Bonifacego](x)
+3. [Pracownia Bonifacego p.1](x)
+4. [Pracownia Bonifacego](x)
+5. [Eder](x)
+6. [Dom Erniego](x)
+7. [Dom Erniego p.1](x)
+8. [Dom Erniego](x)
+9. [Eder](x)
+10. [Dom Etrefana](x)
+11. [Dom Etrefana - pracownia](x)
+13. [Dom Etrefana p.1](x)
+14. [Dom Etrefana p.2](x)
+17. [Eder](x)
+18. [Dom Artenii i Tafina](x)
+19. [Dom Artenii i Tafina - piwnica](x)
+21. [Eder](x)
+22. [Dom Mikliniosa](x)
+23. [Dom Mikliniosa p.1](x)
+25. [Dom Mikliniosa - przyziemie](x)
+27. [Eder](x)
+28. [Siedziba Kultystów](x)
+30. [Dom Mrocznego Zgrzyta](x)
+32. [Fort Eder](x)
+33. [Ciemnica Szubrawców p.1 - sala 1](x)
+34. [Ciemnica Szubrawców p.1 - sala 2](x)
+35. [Ciemnica Szubrawców p.1 - sala 3](x)
+39. [Fortyfikacja p.1](x)
+40. [Fortyfikacja](x)
+42. [Fortyfikacja p.2](x)
+43. [Fortyfikacja p.3](x)
+44. [Fortyfikacja p.4](x)
+45. [Fortyfikacja p.5](x)
+49. [Stary Kupiecki Trakt](x)
+50. [Stukot Widmowych Kół](x)
+51. [Wertepy Rzezimieszków](x)
+52. [Chata szabrowników](x)
+53. [Wertepy Rzezimieszków](x)`;
+console.log(HHX.route('Złodziej',L));
+const nm=id=>HHX.db().maps[id].name;
+HHX.plan('Złodziej').forEach(p=>console.log(p.label,Math.round(p.total),p.bad.length));
+const p=HHX.plan('Złodziej').find(p=>/własna/.test(p.label)); console.log(p.order.map(o=>nm(o.map).slice(0,20)).join(' > '));
+console.log(JSON.stringify(HHX.db().routes['Złodziej']));
