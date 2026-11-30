@@ -2,14 +2,16 @@
 
 Dodatki Tampermonkey do Margonem. Docelowo: **panel dodatków** (loader + rejestr modułów), w którym każdy dodatek jest modułem.
 
-## Instalacja (Tampermonkey)
-**Zalecane – panel z dodatkami** (przycisk **MP** w grze, zakładki, włączanie/wyłączanie modułów; aktualizuje się sam):
-`https://raw.githubusercontent.com/minihnacik/margonem-addons/main/dist/margonem-addons.user.js`
+## Instalacja (Tampermonkey) – jeden krótki skrypt
+Zainstaluj **tylko instalator** (21 linii, sam pobiera panel i wszystkie dodatki z repozytorium, a przy braku sieci używa kopii z pamięci):
 
-Samodzielny HeroHunt (własne okno i przycisk **HH**, bez panelu):
-`https://raw.githubusercontent.com/minihnacik/margonem-addons/main/dist/herohunt.user.js`
+`https://raw.githubusercontent.com/minihnacik/margonem-addons/main/dist/loader.user.js`
 
-Nie instaluj obu naraz – moduł ma ochronę przed podwójnym uruchomieniem, ale po co dublować.
+Nowe wersje dodatków i nowe moduły pojawiają się po odświeżeniu gry – bez ponownej instalacji. Moduły włączasz i wyłączasz w panelu (przycisk **MP**).
+
+Alternatywy (bez instalatora): pełny pakiet `dist/margonem-addons.user.js` (Tampermonkey aktualizuje go sam) albo samodzielny HeroHunt `dist/herohunt.user.js` (własne okno, przycisk **HH**). Nie instaluj kilku wariantów naraz.
+
+> Uwaga: instalator uruchamia kod pobrany z repozytorium – kto ma zapis w repo, ten kontroluje kod. Chcesz zamrozić wersję? Zmień w instalatorze `main` na hash commita.
 
 ## Moduły
 | Moduł | Opis | Źródło |
@@ -25,7 +27,7 @@ mods/spelltrigger/spelltrigger.js moduł Spell Trigger
 manifest.json                    lista modułów i adres raw repozytorium
 tools/build.js                   buduje dist/ (panel + moduły, samodzielne skrypty)
 tools/crawler_respy.js           skrypt konsolowy do pobrania respów herosów
-dist/                            gotowe pliki do instalacji (generowane: node tools/build.js)
+dist/                            gotowe pliki (generowane: node tools/build.js): loader.user.js, margonem-addons.user.js, herohunt.user.js
 data/                            mapy.json (2785 map), herosi_respy.json (27 herosów)
 tests/                           testy w node (atrapa Engine) i Playwright (panel)
 docs/                            architektura, wymagania, podziały map, plan panelu, historia rozmowy
@@ -45,6 +47,7 @@ node tests/testy_t8.js                                   # Atalia: ruch + oznacz
 node tests/testy_t17.js "Młody Smok" 3315 282            # plan: heros, mapa startu, poziom
 node tests/panel_playwright.js                           # panel: przycisk MP, zakładki, moduł HeroHunt
 node tests/spelltrigger_test.js                          # logika Spell Trigger
+node tests/loader_playwright.js                          # instalator: pobranie z sieci i kopia offline
 ```
 
 ## Dokumentacja
