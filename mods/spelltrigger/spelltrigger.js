@@ -247,6 +247,8 @@
     return 'warunek ' + t + ' [' + g + '] ' + par + ' | odczyt: ' + (ws.map(fm).join(', ') || 'brak celów w grupie') + ' → ' + (condMet(c, st, () => 0) ? 'SPEŁNIONY' : 'niespełniony');
   }
   let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
+  const hist = [];                                                                         // rejestr decyzji (ST.history()) – działa w tle, bez zatrzymywania dodatku
+  const hlog = (st, txt) => { hist.push('[' + new Date().toLocaleTimeString() + '] tura ' + mem.turn + ' | tury wrogów: ' + st.enemies.map(w => (w.name || w.id) + '=' + w.turns).join(', ') + ' | ' + txt); if (hist.length > 80) hist.shift(); };
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
@@ -275,9 +277,11 @@
     if (lastTurn !== 'mine') { lastTurn = 'mine'; tries = 0; mem.turn = (mem.turn || 0) + 1; }
     if (tries >= 6) return; tries++;                                                      // powtórki przez ~2 s: energia/cooldowny mogą odświeżyć się chwilę po pojawieniu się strzałki
     const can = (s, t) => adapter.can(s, t);
+    const prevMarks = JSON.parse(JSON.stringify(mem.mark || {}));                          // znaczniki sprzed decyzji (do rejestru)
     let mv = nextFromQueue(store.queue, st, can, store.repeat), set = store.sets.find(s => s.id === store.selected);
     if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) { recordUse(mem, mv.idx); markCast(mem, mv.idx, set.moves[mv.idx], st); } } }
-    if (!mv) { if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
+    if (!mv) { if (tries === 6) hlog(st, 'BRAK RUCHU – ' + (set ? whyNot(set, st).join('; ') : 'nie wybrano zestawu')); if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
+    hlog(st, 'RUCH ' + mv.skill + ' → ' + (mv.target.name || mv.target.id) + (set && set.moves[mv.idx] ? ' | ' + condText(set.moves[mv.idx].cond, st) : '') + (set && set.moves[mv.idx] && set.moves[mv.idx].cond && set.moves[mv.idx].cond.turns ? ' | znaczniki (poprzedni rzut, tury wroga): ' + JSON.stringify(prevMarks[mv.idx] || 'brak – pierwszy rzut') : ''));
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id, '|', condText((set && set.moves[mv.idx] ? set.moves[mv.idx].cond : null), st));
     castDone = true; castAt = Date.now(); rearmAt = 0; adapter.flag = false; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
   }
@@ -496,7 +500,7 @@
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, history: () => hist.join('\n'), buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
