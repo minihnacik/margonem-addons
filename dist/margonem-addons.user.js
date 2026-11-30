@@ -1180,6 +1180,9 @@ try {
       const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
       const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; adapter.cdTurn = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; adapter.cdTurn[String(x[0])] = mem.turn || 0; }); adapter.cdAt = Date.now(); } catch (err) {} return o.apply(this, arguments); };
       const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
+      const ud = b.updateData; if (typeof ud === 'function') b.updateData = function (d) {       // utracona tura wroga (Klątwa, ogłuszenie…) = tura w liczeniu efektów, ale gra nie woła newTurn – śladem jest linia logu „txt=<nazwa> - utrata tury”
+        try { const wl = get(E(), 'battle.warriorsList') || {}; ((d && d.m) || []).forEach(line => { const mm = /txt=(.+?) - utrata tury/.exec(String(line)); if (!mm) return; Object.keys(wl).forEach(k => { const w = wl[k]; if (w && w.name === mm[1] && w.team !== get(E(), 'battle.myteam')) { const id = String(w.id != null ? w.id : k); adapter.turnOf[id] = (adapter.turnOf[id] || 0) + 1; adapter.seq = (adapter.seq + 'X').slice(-90); } }); }); } catch (err) {}
+        return ud.apply(this, arguments); };
       const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id); adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.curId = k; const me = get(E(), 'battle.warriorsList'); const isMe = me && me[k] && typeof me[k].isHero === 'function' && me[k].isHero(); adapter.seq = (adapter.seq + (isMe ? 'G' : 'W' + (+k < 0 ? '' : '+'))).slice(-90); } } catch (err) {} return nt.apply(this, arguments); };   // newTurn(id wojownika) – licznik tur każdego wojownika (gracz może mieć kilka tur na jedną turę wroga)
     },
     cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? l : 0; },     // gra wysyła pełną listę cooldownów po każdej akcji (liczone w ruchach gracza)
@@ -1274,11 +1277,11 @@ try {
   const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, widgetOpen: store.widgetOpen, minimized: store.minimized, pos: store.pos, castCmd: adapter.cfg.castCmd }); };
   const log = (...a) => { console.log('[ST]', ...a); if (logEl) { logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 6).join('\n'); } };
 
-  function condText(cond, st) {                                                           // czytelna ocena warunku: jakie wartości odczytano i czy spełniony
+  function condText(cond, st, idx, prevMark) {                                                           // czytelna ocena warunku: jakie wartości odczytano i czy spełniony
     const c = cond || { type: 'none' }, t = c.type || 'none'; if (t === 'none') return 'warunek: brak';
     const g = c.group || 'enemy', ws = pool(st, g), fm = w => w.name + ':' + (t === 'armor' ? (w.armorBroken ? 'zniszczony' : 'cały') : t === 'combo' ? w.combo : (t === 'effect' || t === 'no_effect') ? '[' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask : t === 'disabled' ? w.disabled : Math.round(w.hp) + '%');
     const par = ['pct', 'min', 'effect', 'armor', 'value', 'profs', 'count'].filter(k => c[k] !== undefined && c[k] !== '').map(k => k + '=' + c[k]).join(' ');
-    return 'warunek ' + t + ' [' + g + '] ' + par + ' | odczyt: ' + (ws.map(fm).join(', ') || 'brak celów w grupie') + ' → ' + (condMet(c, st, () => 0) ? 'SPEŁNIONY' : 'niespełniony');
+    return 'warunek ' + t + ' [' + g + '] ' + par + ' | odczyt: ' + (ws.map(fm).join(', ') || 'brak celów w grupie') + ' → ' + (condOk({ cond: c }, idx, st, { mark: { [idx]: prevMark } }, () => 0) ? 'SPEŁNIONY' : 'niespełniony');
   }
   let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
   const hist = [];                                                                         // rejestr decyzji (ST.history()) – działa w tle, bez zatrzymywania dodatku
@@ -1315,7 +1318,7 @@ try {
     let mv = nextFromQueue(store.queue, st, can, store.repeat), set = store.sets.find(s => s.id === store.selected);
     if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) { recordUse(mem, mv.idx); markCast(mem, mv.idx, set.moves[mv.idx], st); } } }
     if (!mv) { if (tries === 6) hlog(st, 'BRAK RUCHU – ' + (set ? whyNot(set, st).join('; ') : 'nie wybrano zestawu')); if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
-    hlog(st, 'RUCH ' + mv.skill + ' → ' + (mv.target.name || mv.target.id) + (set && set.moves[mv.idx] ? ' | ' + condText(set.moves[mv.idx].cond, st) : '') + (set && set.moves[mv.idx] && set.moves[mv.idx].cond && set.moves[mv.idx].cond.turns ? ' | znaczniki (poprzedni rzut, tury wroga): ' + JSON.stringify(prevMarks[mv.idx] || 'brak – pierwszy rzut') : ''));
+    hlog(st, 'RUCH ' + mv.skill + ' → ' + (mv.target.name || mv.target.id) + (set && set.moves[mv.idx] ? ' | ' + condText(set.moves[mv.idx].cond, st, mv.idx, prevMarks[mv.idx]) : '') + (set && set.moves[mv.idx] && set.moves[mv.idx].cond && set.moves[mv.idx].cond.turns ? ' | znaczniki (poprzedni rzut, tury wroga): ' + JSON.stringify(prevMarks[mv.idx] || 'brak – pierwszy rzut') : ''));
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id, '|', condText((set && set.moves[mv.idx] ? set.moves[mv.idx].cond : null), st));
     castDone = true; castAt = Date.now(); rearmAt = 0; adapter.flag = false; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
   }
