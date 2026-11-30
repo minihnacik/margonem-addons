@@ -137,9 +137,12 @@
       if (target && (+sk.attr & 2)) { const me = this.read().me; if (me && target._raw && !target.ally && !(target._raw.y - me._raw.y < 2)) return 'cel za daleko'; }
       return 'ok';
     },
-    cast(skill, target) {                                                                 // komenda potwierdzona podsłuchem: fight&a=spell&s=<umiejętność>&id=<cel>
-      const tpl = adapter.cfg.castCmd; if (!tpl || typeof window._g !== 'function') return false;
-      window._g(tpl.replace('{skill}', skill).replace('{target}', target.id)); return true;
+    last: null,
+    cast(skill, target) {                                                                 // spell: potwierdzone podsłuchem; zwykły atak i krok – z kodu gry (autoActionAfterTimeOnTurn / sendRequest)
+      if (typeof window._g !== 'function') return false; const id = String(skill), tid = target && target.id; let cmd;
+      if (id === '-1') cmd = 'fight&a=strike&id=' + tid; else if (id === '-2') cmd = 'fight&a=move';
+      else { const tpl = adapter.cfg.castCmd; if (!tpl) return false; cmd = tpl.replace('{skill}', id).replace('{target}', tid); }
+      this.last = cmd; window._g(cmd, function () {}); return true;
     }
   };
 
@@ -217,7 +220,7 @@
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], cooldownyGry: adapter.cd });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], cooldownyGry: adapter.cd, ostatniaKomenda: adapter.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
