@@ -140,6 +140,7 @@
       show: () => { ui.open = true; showTab(id); applyUI(); }
     };
     try { m.def.init(api); } catch (err) { console.error('[MargoPanel] błąd modułu ' + id, err); }
+    if (tabsEl) showTab(ui.tab === 'mods' || modules.some(x => x.def.id === ui.tab) ? ui.tab : 'mods');   // moduł mógł nadpisać styl kontenera – przywróć widoczność zakładek
   }
 
   const MargoPanel = window.MargoPanel = {
@@ -1493,7 +1494,7 @@ try {
     const saved = api.storage.get('state', null);
     if (saved) { Object.assign(store, saved); if (saved.castCmd) adapter.cfg.castCmd = saved.castCmd; }
     if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
-    setAlpha(); settingsRoot = api.container; settingsRoot.classList.add('st-in'); settingsRoot.style.cssText = 'font:12px sans-serif;color:#e8e8ee'; settingsRender = renderSettings; renderSettings();
+    setAlpha(); settingsRoot = api.container; settingsRoot.classList.add('st-in'); settingsRoot.style.font = '12px sans-serif'; settingsRoot.style.color = '#e8e8ee'; settingsRender = renderSettings; renderSettings();
     buildWidget(); updateWidget();
     let wasIn = false;
     setInterval(() => { if (Date.now() - (skillCache.tried || 0) > (skillCache.list.length ? 15000 : 3000)) { skillCache.tried = Date.now(); try { readSkills(true); } catch (err) {} }

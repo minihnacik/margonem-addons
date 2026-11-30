@@ -127,6 +127,7 @@
       show: () => { ui.open = true; showTab(id); applyUI(); }
     };
     try { m.def.init(api); } catch (err) { console.error('[MargoPanel] błąd modułu ' + id, err); }
+    if (tabsEl) showTab(ui.tab === 'mods' || modules.some(x => x.def.id === ui.tab) ? ui.tab : 'mods');   // moduł mógł nadpisać styl kontenera – przywróć widoczność zakładek
   }
 
   const MargoPanel = window.MargoPanel = {
