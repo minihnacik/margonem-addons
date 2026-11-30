@@ -63,4 +63,12 @@ const q2 = [{ skill: 'a' }]; m1 = L.nextFromQueue(q2, st, () => false, true); ok
 const lowMe = W({ id: 1, ally: true, hp: 25 }); const stS = { me: lowMe, allies: [lowMe, ally], enemies: [e1] };
 ok(L.condMet({ type: 'hp_below', group: 'self', pct: 30 }, stS) && !L.condMet({ type: 'hp_below', group: 'self', pct: 30 }, { me, allies: [me], enemies: [] }), 'warunek „dotyczy: gracz”');
 ok(L.pickTarget({ type: 'priority' }, 'self', stS) === lowMe, 'cel: gracz');
+// „brak efektu” + czas trwania: slow z innego źródła (krytyk) nie blokuje odnowienia Szadzi po N turach
+{ const slowed = W({ id: 30, effects: { slow: 1 } }), clean = W({ id: 31 }); const S = { moves: [{ skill: 'S', cooldown: 0, limit: 0, cond: { type: 'no_effect', group: 'enemy', effect: 'slow', turns: 8 }, group: 'enemy', method: { type: 'priority' } }] };
+  const mm = L.newMem(), cast = (t, en) => { mm.turn = t; const r = L.chooseFromSet(S, { allies: [me], enemies: [en] }, mm); if (r) L.recordUse(mm, r.idx); return !!r; };
+  ok(cast(1, slowed), 'czas trwania: pierwszy rzut (nie użyto jeszcze)');
+  ok(!cast(2, slowed) && !cast(5, slowed) && !cast(9, slowed), 'czas trwania: slow na wrogu i < 8 tur od rzutu – nie rzuca');
+  ok(cast(3, clean), 'czas trwania: slow zszedł wcześniej – rzuca od razu');
+  ok(!cast(11, slowed) && cast(12, slowed), 'czas trwania: slow z krytyka nadal jest, ale minęło >8 tur od rzutu – rzuca (tury 4–11 blokada)'); }
+
 console.log(fail ? fail + ' BŁĘDÓW' : 'wszystko OK'); process.exit(fail ? 1 : 0);

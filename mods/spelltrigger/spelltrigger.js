@@ -18,7 +18,7 @@
   const COND_TYPES = {                       // klucz → [etykieta, parametry]
     none: ['brak', []], random: ['losowo', ['pct']],
     hp_below: ['zdrowie poniżej', ['pct', 'min']], hp_above: ['zdrowie powyżej', ['pct', 'min']],
-    effect: ['aktywny efekt', ['effect', 'min']], no_effect: ['brak efektu', ['effect', 'min']],
+    effect: ['aktywny efekt', ['effect', 'min']], no_effect: ['brak efektu', ['effect', 'min', 'turns']],
     armor: ['pancerz', ['armor', 'min']], combo: ['punkty kombinacji', ['value', 'min']],
     disabled: ['unieszkodliwiony', ['min']], preparing: ['przygotowuje atak', ['attack']],
     has_prof: ['istnieje profesja', ['profs', 'count']], no_prof: ['brak profesji', ['profs', 'count']]
@@ -74,12 +74,19 @@
   }
   // Zestaw: { id, name, moves:[{ skill, cooldown, limit, cond:{…}, group:'ally|enemy', method:{…} }] }
   // mem: { turn, used:{idx:n}, last:{idx:turn} } – pamięć tej walki
+  // „brak efektu” + Czas trwania N (tury): ruch jest też dozwolony, gdy od jego ostatniego użycia minęło więcej niż N tur – status może pochodzić z innego źródła
+  // (np. krytyczne spowolnienie), a gra nie podaje, kto go nałożył, więc nie da się go odróżnić od efektu własnej umiejętności.
+  function condOk(mv, i, state, mem, rnd) {
+    const c = mv.cond || { type: 'none' }, dur = num(c.turns, 0);
+    if (c.type === 'no_effect' && dur > 0 && (mem.last[i] === undefined || mem.turn - mem.last[i] > dur)) return true;
+    return condMet(c, state, rnd);
+  }
   function chooseFromSet(set, state, mem, can, rnd) {          // → { skill, target, idx } | { yield:true } | null
     for (let i = 0; i < set.moves.length; i++) {
       const mv = set.moves[i]; if (!mv.skill) continue;
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) continue;
       if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) continue;   // cooldown dodatku = tyle KOLEJNYCH ruchów gracza zablokowanych (cd 3 → użycie w turze 1, wolne dopiero w turze 5)
-      if (!condMet(mv.cond, state, rnd)) continue;
+      if (!condOk(mv, i, state, mem, rnd)) continue;
       if (mv.method && mv.method.type === 'interrupt') return { yield: true, idx: i };                       // „przerwij atak”: oddaj ruch graczowi
       const t = pickTarget(mv.method, mv.group || 'enemy', state); if (!t) continue;
       if (can && !can(mv.skill, t)) continue;                                                               // zasięg, mana, energia, cooldown gry…
@@ -98,7 +105,7 @@
     queue.shift(); if (repeat) queue.push(q);
     return ok ? { skill: q.skill, target: t } : null;
   }
-  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue };
+  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue };
 
   // =============== 2. ADAPTER SILNIKA (do kalibracji) ===============
   const E = () => window.Engine;
@@ -238,7 +245,7 @@
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) return out.push(tag + ': limit użyć');
       if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) return out.push(tag + ': cooldown dodatku');
-      if (!condMet(mv.cond, st, () => 0)) return out.push(tag + ': ' + condText(mv.cond, st));
+      if (!condOk(mv, i, st, mem, () => 0)) return out.push(tag + ': ' + condText(mv.cond, st) + (num(mv.cond && mv.cond.turns, 0) > 0 ? ' | czas trwania ' + mv.cond.turns + ' tur, od użycia: ' + (mem.last[i] === undefined ? 'nie użyto' : (mem.turn - mem.last[i]) + ' tur') : ''));
       const t = pickTarget(mv.method, mv.group || 'enemy', st); if (!t) return out.push(tag + ': brak celu (' + (st.enemies.length) + ' wrogów, ' + (st.allies.length) + ' sojuszników)');
       const w = adapter.canWhy(mv.skill, t); out.push(tag + ' → ' + (t.name || t.id) + ': ' + w + ' | ' + condText(mv.cond, st));
     }); return out;
@@ -339,7 +346,7 @@
   const GROUPS_COND = [['self', 'gracz'], ['ally', 'sojusznicy'], ['enemy', 'wrogowie'], ['all', 'wszyscy']];
   const GROUPS_TARGET = [['self', 'gracz'], ['ally', 'sojusznik'], ['enemy', 'wróg']];
   const lab = (list, v) => (list.find(x => x[0] === v) || [v, v])[1];
-  const PARAM_LABEL = { pct: 'Procent', min: 'Min. celów', effect: 'Efekt', armor: 'Pancerz zniszczony', value: 'Wartość', attack: 'Nazwa ataku', profs: 'Profesja / Priorytet', count: 'Liczba celów', id: 'ID', name: 'Nazwa' };
+  const PARAM_LABEL = { pct: 'Procent', min: 'Min. celów', effect: 'Efekt', armor: 'Pancerz zniszczony', value: 'Wartość', attack: 'Nazwa ataku', profs: 'Profesja / Priorytet', count: 'Liczba celów', turns: 'Czas trwania (tury, opcjonalnie)', id: 'ID', name: 'Nazwa' };
   const CSS = `.st-win{position:fixed;z-index:100002;background:rgba(var(--st-bg,8,8,12),var(--st-a,.94));color:#e8e8ee;font:12px sans-serif;border:1px solid #3a3a46;border-radius:8px;box-shadow:0 4px 16px #000a;min-width:230px}
 :is(.st-win,.st-in) *{box-sizing:border-box}.st-h{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:move;user-select:none}.st-h b{flex:1;text-align:center;font-size:13px}
 .st-ic{background:none;border:0;color:#cfcfd8;cursor:pointer;font:14px sans-serif;padding:0 3px}.st-ic:hover{color:#fff}
