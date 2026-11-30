@@ -2,7 +2,20 @@
   "version": "0.1.0",
   "raw": "https://raw.githubusercontent.com/minihnacik/margonem-addons/main/",
   "modules": [
-    { "id": "herohunt", "name": "HeroHunt", "version": "4.5", "file": "mods/herohunt/herohunt.js", "standalone": "herohunt.user.js",
-      "description": "Trasa po respawnach herosa, marsz klawiszem T" }
+    {
+      "id": "herohunt",
+      "name": "HeroHunt",
+      "version": "4.5",
+      "file": "mods/herohunt/herohunt.js",
+      "standalone": "herohunt.user.js",
+      "description": "Trasa po respawnach herosa, marsz klawiszem T"
+    },
+    {
+      "id": "spelltrigger",
+      "name": "Spell Trigger",
+      "version": "0.1",
+      "file": "mods/spelltrigger/spelltrigger.js",
+      "description": "Warunkowanie ruchów w walce: zestawy, kolejka, warunki i cele"
+    }
   ]
 }

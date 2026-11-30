@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+(async () => {
+  const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1000, height: 700 } });
+  const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await pg.setContent('<body style="background:#223"></body>');
+  await pg.evaluate(() => { window.Engine = { hero: { d: { x: 5, y: 5, lvl: 402 } }, map: { d: { id: 1, name: 'Ithan' }, size: { x: 64, y: 64 }, col: { check: () => 0 }, gateways: { getList: () => [] } }, npcs: { getDrawableList: () => ({}) }, items: { test: () => ({ items: {} }) } }; });
+  await pg.addScriptTag({ content: fs.readFileSync(__dirname + '/../dist/margonem-addons.user.js', 'utf8') });
+  await pg.waitForTimeout(1500);
+  console.log('moduly', JSON.stringify(await pg.evaluate(() => MargoPanel.modules())));
+  console.log('widget', await pg.evaluate(() => !!document.getElementById('mp-widget')), 'hh-widget', await pg.evaluate(() => !!document.getElementById('hhx-widget')));
+  await pg.click('#mp-widget'); await pg.waitForTimeout(300);
+  const tabs = await pg.evaluate(() => [...document.querySelectorAll('.mp-box > div:nth-child(2) button')].map(b => b.textContent));
+  console.log('zakladki', JSON.stringify(tabs));
+  await pg.click('.mp-box >> text=Spell Trigger'); await pg.waitForTimeout(300);
+  await pg.click('text=+ Nowy zestaw'); await pg.click('text=+ Dodaj ruch'); await pg.waitForTimeout(200);
+  await pg.screenshot({ path: '/tmp/pw/st.png' });
+  console.log('stan', JSON.stringify(await pg.evaluate(() => SpellTrigger.store.sets.map(s => s.moves.length))));
+  console.log('probe', (await pg.evaluate(() => SpellTrigger.probe())).slice(0, 200).replace(/\n/g, ' '));
+  console.log('bledy', JSON.stringify(errs));
+  await b.close();
+})();

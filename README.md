@@ -15,11 +15,13 @@ Nie instaluj obu naraz – moduł ma ochronę przed podwójnym uruchomieniem, al
 | Moduł | Opis | Źródło |
 |---|---|---|
 | **HeroHunt** 4.5 | plan najszybszej trasy po respawnach herosa, marsz klawiszem T, pamięć sprawdzonych respów, uczenie kolizji | `mods/herohunt/herohunt.js` |
+| **Spell Trigger** 0.1 (w budowie) | warunkowanie ruchów w walce – zestawy, kolejka, warunki, cele ([opis](docs/SPELLTRIGGER.md)); wymaga kalibracji adaptera na prawdziwej walce | `mods/spelltrigger/spelltrigger.js` |
 
 ## Struktura
 ```
 core/panel.js                    MargoPanel: okno z zakładkami, rejestr modułów, przycisk MP
 mods/herohunt/herohunt.js        moduł HeroHunt (działa i jako moduł panelu, i samodzielnie)
+mods/spelltrigger/spelltrigger.js moduł Spell Trigger
 manifest.json                    lista modułów i adres raw repozytorium
 tools/build.js                   buduje dist/ (panel + moduły, samodzielne skrypty)
 tools/crawler_respy.js           skrypt konsolowy do pobrania respów herosów
@@ -42,6 +44,7 @@ window.MargoPanel.register({ id: 'nazwa', name: 'Nazwa', version: '1.0', descrip
 node tests/testy_t8.js                                   # Atalia: ruch + oznaczanie respów (41/41)
 node tests/testy_t17.js "Młody Smok" 3315 282            # plan: heros, mapa startu, poziom
 node tests/panel_playwright.js                           # panel: przycisk MP, zakładki, moduł HeroHunt
+node tests/spelltrigger_test.js                          # logika Spell Trigger
 ```
 
 ## Dokumentacja

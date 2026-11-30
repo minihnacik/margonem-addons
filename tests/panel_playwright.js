@@ -12,7 +12,7 @@ const fs = require('fs');
   await pg.click('#mp-widget'); await pg.waitForTimeout(300);
   const tabs = await pg.evaluate(() => [...document.querySelectorAll('.mp-box > div:nth-child(2) button')].map(b => b.textContent));
   console.log('zakladki', JSON.stringify(tabs));
-  await pg.click('text=HeroHunt >> nth=0'); await pg.waitForTimeout(800);
+  await pg.click('text=Spell Trigger >> nth=0'); await pg.waitForTimeout(800);
   console.log('lista herosow', await pg.evaluate(() => document.querySelector('.mp-box').innerText.slice(0, 160).replace(/\n/g, ' | ')));
   await pg.screenshot({ path: '/tmp/pw/panel.png' });
   await pg.click('text=Dodatki >> nth=1'); await pg.waitForTimeout(200);
