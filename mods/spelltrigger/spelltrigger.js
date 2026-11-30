@@ -104,7 +104,7 @@
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const first = (o, paths) => { for (const p of paths) { const v = get(o, p); if (v !== undefined && v !== null) return v; } return undefined; };
   const adapter = {
-    cfg: { turnFn: null, warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
+    cfg: { turnFn: (b, me) => { try { const w = me && me._raw; if (!w || !w.$) return false; return !!(w.$.find ? w.$.find('.current-arrow').length : (w.$[0] || w.$).querySelector('.current-arrow')); } catch (err) { return false; } }, warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
     inBattle() { const b = get(E(), 'battle'); return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); },
     read() {                                                                             // → { allies, enemies, me, turn, myTurn }  (pola potwierdzone zrzutem; format buffs i znacznik tury – do kalibracji)
       const e = E(), b = e.battle, list = b.warriorsList || {}, myteam = b.myteam;
@@ -119,7 +119,22 @@
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
     },
     skills() { return readSkills(); },                                                   // → [{ id, name, icon, lvl, max }] – umiejętności postaci (Engine, a w razie braku okno umiejętności)
-    can() { return true; },
+    hook() {                                                                             // podsłuch cooldownów gry: manageCooldowns([[id, left], …])
+      const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
+      const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; }); } catch (err) {} return o.apply(this, arguments); };
+    },
+    cd: {},
+    can(skill, target) {                                                                  // koszt (energia/mana), cooldown gry, wyłączone umiejętności, zasięg wręcz
+      const e = E(), b = get(e, 'battle'); if (!b) return false; const id = String(skill);
+      if (this.cd[id] > 0) return false;
+      try { if (typeof b.checkDisabled === 'function' && b.checkDisabled(id)) return false; } catch (err) {}
+      let sk; try { const all = b.getAllBattleSkill(); sk = all && all[id]; } catch (err) {}
+      if (!sk) return id === '-1' || id === '-2' ? true : false;                          // nieznana umiejętność – nie ryzykujemy
+      let en = 0, mn = 0; String(sk.cost || '').replace(/(\d+)\s*([em])/g, (m, n, t) => { if (t === 'e') en += +n; else mn += +n; });
+      if (en > (+b.heroEnergy || 0) || mn > (+b.heroMana || 0)) return false;
+      if (target && (+sk.attr & 2)) { const me = this.read().me; if (me && target._raw && !(target._raw.y - me._raw.y < 2) && !target.ally) return false; }
+      return true;
+    },
     cast(skill, target) {                                                                 // NIE WYKONUJE nic, dopóki nie nauczymy się komendy (ST.learn)
       const tpl = adapter.cfg.castCmd; if (!tpl || typeof window._g !== 'function') return false;
       window._g(tpl.replace('{skill}', skill).replace('{target}', target.id)); return true;
@@ -189,8 +204,8 @@
 
   function step() {                                                                       // wywoływane co ~300 ms
     if (!store.active || !adapter.inBattle()) { lastTurn = null; return; }
-    const st = adapter.read(); if (!st.myTurn) return;
-    const key = String(st.turn); if (key === lastTurn) return; lastTurn = key; mem.turn = Number.isFinite(+st.turn) ? +st.turn : mem.turn + 1;
+    adapter.hook(); const st = adapter.read(); if (!st.myTurn) { lastTurn = null; return; }
+    if (lastTurn === 'mine') return; lastTurn = 'mine'; mem.turn = (mem.turn || 0) + 1;
     const can = (s, t) => adapter.can(s, t);
     let mv = nextFromQueue(store.queue, st, can, store.repeat);
     if (!mv) { const set = store.sets.find(s => s.id === store.selected); if (set) { mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { log('przerwij atak – ruch gracza'); return; } if (mv) recordUse(mem, mv.idx); } }
