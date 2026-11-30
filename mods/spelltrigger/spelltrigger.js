@@ -18,7 +18,7 @@
   const COND_TYPES = {                       // klucz → [etykieta, parametry]
     none: ['brak', []], random: ['losowo', ['pct']],
     hp_below: ['zdrowie poniżej', ['pct', 'min']], hp_above: ['zdrowie powyżej', ['pct', 'min']],
-    effect: ['aktywny efekt', ['effect', 'min']], no_effect: ['brak efektu', ['effect', 'min', 'turns']],
+    effect: ['aktywny efekt', ['effect', 'min', 'turns']], no_effect: ['brak efektu', ['effect', 'min', 'turns']],
     armor: ['pancerz', ['armor', 'min']], combo: ['punkty kombinacji', ['value', 'min']],
     disabled: ['unieszkodliwiony', ['min']], preparing: ['przygotowuje atak', ['attack']],
     has_prof: ['istnieje profesja', ['profs', 'count']], no_prof: ['brak profesji', ['profs', 'count']]
@@ -74,11 +74,16 @@
   }
   // Zestaw: { id, name, moves:[{ skill, cooldown, limit, cond:{…}, group:'ally|enemy', method:{…} }] }
   // mem: { turn, used:{idx:n}, last:{idx:turn} } – pamięć tej walki
-  // „brak efektu” + Czas trwania N (tury): ruch jest też dozwolony, gdy od jego ostatniego użycia minęło więcej niż N tur – status może pochodzić z innego źródła
-  // (np. krytyczne spowolnienie), a gra nie podaje, kto go nałożył, więc nie da się go odróżnić od efektu własnej umiejętności.
+  // Warunek z „Czasem trwania” N (tury celu): gra nie podaje, kto nałożył status (np. spowolnienie z krytyka wygląda jak Szadź), więc własny efekt śledzimy sami –
+  // „brak efektu”: cel wymaga ruchu, gdy nie ma statusu LUB nasz poprzedni rzut na niego jest starszy niż N tur celu (albo go nie było);
+  // „aktywny efekt”: cel ma status ORAZ nasz rzut jest młodszy niż N tur celu.
   function condOk(mv, i, state, mem, rnd) {
     const c = mv.cond || { type: 'none' }, dur = num(c.turns, 0);
-    if (c.type === 'no_effect' && dur > 0 && (mem.last[i] === undefined || mem.turn - mem.last[i] > dur)) return true;
+    if (dur > 0 && (c.type === 'no_effect' || c.type === 'effect')) {
+      const ws = pool(state, c.group || 'enemy'), min = num(c.min, 1), mk = (mem.mark && mem.mark[i]) || {};
+      const own = w => mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur, has = w => !!(w.effects && w.effects[c.effect] > 0);
+      return ws.filter(w => c.type === 'no_effect' ? (!has(w) || !own(w)) : (has(w) && own(w))).length >= min;
+    }
     return condMet(c, state, rnd);
   }
   function chooseFromSet(set, state, mem, can, rnd) {          // → { skill, target, idx } | { yield:true } | null
@@ -94,8 +99,10 @@
     }
     return null;
   }
-  function newMem() { return { turn: 0, used: {}, last: {} }; }
+  function newMem() { return { turn: 0, used: {}, last: {}, mark: {} }; }
   function recordUse(mem, idx) { mem.used[idx] = (mem.used[idx] || 0) + 1; mem.last[idx] = mem.turn; }
+  // Czas trwania efektu liczy się w turach CELU (nie gracza – gracz może mieć kilka ruchów na turę wroga). Przy użyciu ruchu zapamiętujemy licznik tur każdego wojownika z grupy warunku.
+  function markCast(mem, idx, mv, state) { const c = (mv && mv.cond) || {}; mem.mark = mem.mark || {}; const m = mem.mark[idx] = {}; pool(state, c.group || 'enemy').forEach(w => { m[w.id] = w.turns || 0; }); }
 
   // kolejka: [{ skill, target? }]  – wyższy priorytet niż zestaw
   function nextFromQueue(queue, state, can, repeat) {          // → { skill, target } | null (po porażce ruch idzie do gracza; przy „powtarzaj” wędruje na koniec)
@@ -105,7 +112,7 @@
     queue.shift(); if (repeat) queue.push(q);
     return ok ? { skill: q.skill, target: t } : null;
   }
-  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue };
+  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue };
 
   // =============== 2. ADAPTER SILNIKA (do kalibracji) ===============
   const E = () => window.Engine;
@@ -129,7 +136,7 @@
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+          turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -138,11 +145,12 @@
     hook() {                                                                             // podsłuch cooldownów gry: manageCooldowns([[id, left], …])
       const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
       const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; adapter.cdTurn = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; adapter.cdTurn[String(x[0])] = mem.turn || 0; }); adapter.cdAt = Date.now(); } catch (err) {} return o.apply(this, arguments); };
+      const sc = b.setCurrent; if (typeof sc === 'function') b.setCurrent = function (id) { try { const k = String(id); if (adapter.curId !== k) { adapter.curId = k; adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.sig.cur++; } } catch (err) {} return sc.apply(this, arguments); };   // tury poszczególnych wojowników: strzałka „aktualny” przeszła na id
       const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
       const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function () { try { adapter.flag = true; adapter.sig.nt++; } catch (err) {} return nt.apply(this, arguments); };
     },
     cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? Math.max(0, l - ((mem.turn || 0) - (this.cdTurn[String(id)] || 0))) : 0; },     // cooldown gry malejący z każdą moją turą (gra nie zawsze odświeża ostatnią wartość)
-    flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, arrow: 0 },
+    turnOf: {}, curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, cur: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
@@ -245,7 +253,7 @@
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
       if (mv.limit > 0 && (mem.used[i] || 0) >= mv.limit) return out.push(tag + ': limit użyć');
       if (mv.cooldown > 0 && mem.last[i] !== undefined && mem.turn - mem.last[i] <= mv.cooldown) return out.push(tag + ': cooldown dodatku');
-      if (!condOk(mv, i, st, mem, () => 0)) return out.push(tag + ': ' + condText(mv.cond, st) + (num(mv.cond && mv.cond.turns, 0) > 0 ? ' | czas trwania ' + mv.cond.turns + ' tur, od użycia: ' + (mem.last[i] === undefined ? 'nie użyto' : (mem.turn - mem.last[i]) + ' tur') : ''));
+      if (!condOk(mv, i, st, mem, () => 0)) return out.push(tag + ': ' + condText(mv.cond, st) + (num(mv.cond && mv.cond.turns, 0) > 0 ? ' | czas trwania ' + mv.cond.turns + ' tur celu; znaczniki: ' + JSON.stringify(mem.mark && mem.mark[i] || {}) + ' tury celów: ' + JSON.stringify(st.enemies.map(w => w.id + ':' + w.turns)) : ''));
       const t = pickTarget(mv.method, mv.group || 'enemy', st); if (!t) return out.push(tag + ': brak celu (' + (st.enemies.length) + ' wrogów, ' + (st.allies.length) + ' sojuszników)');
       const w = adapter.canWhy(mv.skill, t); out.push(tag + ' → ' + (t.name || t.id) + ': ' + w + ' | ' + condText(mv.cond, st));
     }); return out;
@@ -253,7 +261,7 @@
   function why() {                                                                        // SpellTrigger.why() – dlaczego dodatek nie wykonuje ruchu
     const o = { aktywny: store.active, wWalce: adapter.inBattle() }; if (!o.wWalce) return JSON.stringify(Object.assign(o, { uwaga: 'nie wykryto walki' }), null, 1);
     const st = adapter.read(), b = get(E(), 'battle'), set = store.sets.find(s => s.id === store.selected);
-    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały') + ' efekty [' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask), graczEfekty: st.me ? Object.keys(st.me.effects || {}) : null, cooldownyGry: adapter.cd, cooldownyGryTury: adapter.cdTurn, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
+    Object.assign(o, { auto: !!(b && b.isAuto), mojaTura: st.myTurn, znalezionoMnie: !!st.me, sojusznicy: st.allies.length, wrogowie: st.enemies.length, energia: b && b.heroEnergy, mana: b && b.heroMana, zestaw: set ? set.name : 'NIE WYBRANO ZESTAWU', ruchowWZestawie: set ? set.moves.length : 0, kolejka: store.queue.length, ruchy: set ? whyNot(set, st) : [], ruchyRaw: set ? JSON.stringify(set.moves.map(m => ({ s: m.skill, cd: m.cooldown, lim: m.limit, cond: m.cond, grp: m.group, met: m.method }))) : null, gracz: st.me ? { hp: Math.round(st.me.hp), mana: st.me.mana, energia: st.me.energy } : null, wrogowieStan: st.enemies.map(w => w.name + ' hp ' + Math.round(w.hp) + '% pancerz ' + (w.armorBroken ? 'zniszczony' : 'cały') + ' efekty [' + Object.keys(w.effects || {}).join(',') + '] maska=' + w.buffMask), graczEfekty: st.me ? Object.keys(st.me.effects || {}) : null, cooldownyGry: adapter.cd, cooldownyGryTury: adapter.cdTurn, ostatniaKomenda: adapter.last, komendyZPaska: adapter.requests(), sygnalyTury: adapter.sig, turyWojownikow: adapter.turnOf, numerTury: mem.turn, uzycia: mem.used, ostatnieUzycie: mem.last });
     console.log('[ST why]', o); return JSON.stringify(o, null, 1);
   }
   function step() {                                                                       // wywoływane co ~300 ms
@@ -269,7 +277,7 @@
     if (tries >= 6) return; tries++;                                                      // powtórki przez ~2 s: energia/cooldowny mogą odświeżyć się chwilę po pojawieniu się strzałki
     const can = (s, t) => adapter.can(s, t);
     let mv = nextFromQueue(store.queue, st, can, store.repeat), set = store.sets.find(s => s.id === store.selected);
-    if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) recordUse(mem, mv.idx); } }
+    if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) { recordUse(mem, mv.idx); markCast(mem, mv.idx, set.moves[mv.idx], st); } } }
     if (!mv) { if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id, '|', condText((set && set.moves[mv.idx] ? set.moves[mv.idx].cond : null), st));
     castDone = true; castAt = Date.now(); rearmAt = 0; adapter.flag = false; if (!adapter.cast(mv.skill, mv.target)) log('(wykonanie niedostępne – uruchom ST.learn() i wykonaj ruch ręcznie)');
@@ -346,7 +354,7 @@
   const GROUPS_COND = [['self', 'gracz'], ['ally', 'sojusznicy'], ['enemy', 'wrogowie'], ['all', 'wszyscy']];
   const GROUPS_TARGET = [['self', 'gracz'], ['ally', 'sojusznik'], ['enemy', 'wróg']];
   const lab = (list, v) => (list.find(x => x[0] === v) || [v, v])[1];
-  const PARAM_LABEL = { pct: 'Procent', min: 'Min. celów', effect: 'Efekt', armor: 'Pancerz zniszczony', value: 'Wartość', attack: 'Nazwa ataku', profs: 'Profesja / Priorytet', count: 'Liczba celów', turns: 'Czas trwania (tury, opcjonalnie)', id: 'ID', name: 'Nazwa' };
+  const PARAM_LABEL = { pct: 'Procent', min: 'Min. celów', effect: 'Efekt', armor: 'Pancerz zniszczony', value: 'Wartość', attack: 'Nazwa ataku', profs: 'Profesja / Priorytet', count: 'Liczba celów', turns: 'Czas trwania (tury celu, opcjonalnie)', id: 'ID', name: 'Nazwa' };
   const CSS = `.st-win{position:fixed;z-index:100002;background:rgba(var(--st-bg,8,8,12),var(--st-a,.94));color:#e8e8ee;font:12px sans-serif;border:1px solid #3a3a46;border-radius:8px;box-shadow:0 4px 16px #000a;min-width:230px}
 :is(.st-win,.st-in) *{box-sizing:border-box}.st-h{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:move;user-select:none}.st-h b{flex:1;text-align:center;font-size:13px}
 .st-ic{background:none;border:0;color:#cfcfd8;cursor:pointer;font:14px sans-serif;padding:0 3px}.st-ic:hover{color:#fff}
@@ -489,7 +497,7 @@
     setInterval(() => { if (Date.now() - (skillCache.tried || 0) > (skillCache.list.length ? 15000 : 3000)) { skillCache.tried = Date.now(); try { readSkills(true); } catch (err) {} }
       try {
         const inb = adapter.inBattle();
-        if (inb && !wasIn) { store.hideNow = false; const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
+        if (inb && !wasIn) { store.hideNow = false; adapter.turnOf = {}; adapter.curId = null; const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
         wasIn = inb; updateWidget(); step();
       } catch (err) { console.warn('[ST]', err); }
     }, 300);
