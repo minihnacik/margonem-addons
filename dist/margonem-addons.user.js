@@ -1148,13 +1148,64 @@ try {
       const me = arr.find(w => String(w.id) === String(get(e, 'hero.d.id'))) || null;
       return { allies: arr.filter(w => w.ally), enemies: arr.filter(w => !w.ally), me, myTurn: !!first(e, ['battle.myTurn', 'battle.isMyTurn']), turn: first(e, ['battle.turn', 'battle.round']) };
     },
-    skills() { return []; },                                                             // → [{ id, name }]; do uzupełnienia po kalibracji
+    skills() { return readSkills(); },                                                   // → [{ id, name, icon, lvl, max }] – umiejętności postaci (Engine, a w razie braku okno umiejętności)
     can() { return true; },
     cast(skill, target) {                                                                 // NIE WYKONUJE nic, dopóki nie nauczymy się komendy (ST.learn)
       const tpl = adapter.cfg.castCmd; if (!tpl || typeof window._g !== 'function') return false;
       window._g(tpl.replace('{skill}', skill).replace('{target}', target.id)); return true;
     }
   };
+
+  // ---- odczyt umiejętności postaci (NIEZWERYFIKOWANE – ścieżki zgadywane, kalibracja: ST.skillsProbe()) ----
+  const SKILL_ROOTS = ['skills', 'hero.skills', 'hero.d.skills', 'skillsManager', 'heroSkills'];
+  const skillCache = { list: [], at: 0 };
+  function normSkill(o, key) {
+    if (!o || typeof o !== 'object') return null; const d = o.d || o;
+    const id = d.id != null ? d.id : (d.skillId != null ? d.skillId : key); const name = d.name || d.n || d.title;
+    if (id == null || !name) return null;
+    const lvl = +(d.lvl != null ? d.lvl : (d.level != null ? d.level : (d.points != null ? d.points : 0))) || 0, max = +(d.maxLvl || d.maxLevel || d.max || 0) || 0;
+    return { id: String(id), name: String(name), icon: d.icon || d.img || d.iconUrl || '', lvl, max, learned: d.learned !== undefined ? !!d.learned : lvl > 0 };
+  }
+  function fromEngine() {
+    const e = E(); if (!e) return [];
+    for (const p of SKILL_ROOTS) {
+      let r = get(e, p); if (!r) continue;
+      if (typeof r.getSkillList === 'function') { try { r = r.getSkillList(); } catch (err) {} } else if (r.list && typeof r.list === 'object') r = r.list; else if (r.skills && typeof r.skills === 'object') r = r.skills;
+      const items = Array.isArray(r) ? r.map((v, i) => [i, v]) : Object.entries(r);
+      const out = items.map(([k, v]) => normSkill(v, k)).filter(Boolean); if (out.length) return out;
+    }
+    return [];
+  }
+  function fromDom() {                                                                    // okno „Umiejętności”: kafelki z ikoną i poziomem x/y (nazwa zwykle tylko w opisie po kliknięciu)
+    const root = document.querySelector('.show-skills-window') || document.querySelector('.skills-window') || document;
+    const tiles = [...root.querySelectorAll('.skill, [class*="skill-item"], [data-skill-id], [data-skill]')]; const out = [], seen = new Set();
+    tiles.forEach((t, i) => {
+      const id = t.getAttribute('data-skill-id') || t.getAttribute('data-skill') || t.getAttribute('data-id') || t.id || ('dom' + i); if (seen.has(id)) return; seen.add(id);
+      const cs = getComputedStyle(t.querySelector('.icon, .skill-icon') || t), m = /url\(["']?([^"')]+)/.exec(cs.backgroundImage || '');
+      const txt = (t.textContent || '').trim(), lv = /(\d+)\s*\/\s*(\d+)/.exec(txt); const name = t.getAttribute('data-name') || t.getAttribute('title') || t.getAttribute('aria-label') || (lv ? '' : txt.slice(0, 40));
+      out.push({ id: String(id), name: name || ('Umiejętność ' + (out.length + 1)), icon: m ? m[1] : '', lvl: lv ? +lv[1] : 0, max: lv ? +lv[2] : 0, learned: lv ? +lv[1] > 0 : true });
+    });
+    return out;
+  }
+  function readSkills(force) {
+    if (!force && skillCache.list.length && Date.now() - skillCache.at < 5000) return skillCache.list;
+    let l = []; try { l = fromEngine(); } catch (err) {} if (!l.length) { try { l = fromDom(); } catch (err) {} }
+    l = l.filter(s => s.learned);                                                         // tylko umiejętności, które postać faktycznie posiada
+    if (l.length) { skillCache.list = l; skillCache.at = Date.now(); try { api && api.storage.set('skills', l); } catch (err) {} }
+    else if (!skillCache.list.length && api) { try { skillCache.list = api.storage.get('skills', []) || []; } catch (err) {} }
+    return skillCache.list;
+  }
+  function skillsProbe() {                                                                // zrzut do kalibracji: otwórz okno umiejętności i wywołaj SpellTrigger.skillsProbe()
+    const e = E(), out = {}; const short = v => { try { const s = JSON.stringify(v, (k, x) => (typeof x === 'function' ? '[fn]' : x)); return s && s.length > 700 ? s.slice(0, 700) + '…' : s; } catch (err) { return '[cykl]'; } };
+    out.engineRoots = SKILL_ROOTS.map(p => { const v = e && get(e, p); return { path: p, type: v === undefined ? 'brak' : typeof v, keys: v && typeof v === 'object' ? Object.getOwnPropertyNames(Object.getPrototypeOf(v) || {}).concat(Object.keys(v)).slice(0, 40) : null, sample: v && typeof v === 'object' ? short(v) : null }; });
+    out.heroKeys = e && e.hero ? Object.keys(e.hero).filter(k => /skill|spell|class|prof/i.test(k)) : null;
+    out.heroD = e && e.hero && e.hero.d ? { prof: e.hero.d.prof, lvl: e.hero.d.lvl, skillKeys: Object.keys(e.hero.d).filter(k => /skill|spell/i.test(k)) } : null;
+    const win = document.querySelector('.show-skills-window') || document.querySelector('.skills-window');
+    out.domWindow = win ? win.className : 'brak (otwórz okno umiejętności)';
+    const t = win ? win.querySelector('.skill, [class*="skill"]') : null; out.domTileSample = t ? t.outerHTML.slice(0, 900) : null;
+    out.parsed = readSkills(true).slice(0, 5);
+    console.log('[ST skillsProbe]', out); return JSON.stringify(out, null, 1);
+  }
 
   // =============== 3. MODUŁ + UI ===============
   const store = { sets: [], selected: null, editing: null, repeat: false, active: false, pvp: 'keep', pve: 'keep', opacity: 100, showInBattle: true, widgetOpen: true, minimized: false, pos: null, queue: [] };
@@ -1228,7 +1279,10 @@ try {
   function toggle(val, onChange) { const l = el('label'); l.className = 'st-tg'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!val; c.addEventListener('change', () => onChange(c.checked)); l.append(c, document.createElement('span')); return l; }
   function skillField(mv, onChange) {                                                    // lista umiejętności z adaptera (po kalibracji) albo wpis ręczny
     const sk = adapter.skills();
-    return sk.length ? sel([['', '— wybierz —']].concat(sk.map(x => [String(x.id), x.name])), mv.skill || '', onChange) : inp(mv.skill, onChange, 'id lub nazwa umiejętności');
+    if (!sk.length) return inp(mv.skill, onChange, 'id lub nazwa umiejętności (lista: otwórz okno umiejętności)');
+    const w = el('div', null, null, 'display:flex;gap:6px;align-items:center'), ic = el('span', null, null, 'width:28px;height:28px;flex:none;background-size:cover;border-radius:4px;border:1px solid #444');
+    const paint = v => { const x = sk.find(k => String(k.id) === String(v)); ic.style.backgroundImage = x && x.icon ? 'url(' + x.icon + ')' : 'none'; };
+    const sl = sel([['', '— wybierz —']].concat(sk.map(x => [String(x.id), x.name + (x.max ? ' (' + x.lvl + '/' + x.max + ')' : '')])), mv.skill || '', v => { paint(v); onChange(v); }); paint(mv.skill); w.append(ic, sl); return w;
   }
   function win(title, css, opts) {
     const w = el('div', null, null, css || ''); w.className = 'st-win'; const h = el('div'); h.className = 'st-h';
@@ -1304,7 +1358,7 @@ try {
     const cal = el('details', null, null, 'border-top:1px solid #fff2;padding-top:4px'); cal.appendChild(el('summary', 'Kalibracja (diagnostyka walki)', null, 'cursor:pointer;opacity:.7'));
     const cb = el('div', null, null, 'display:flex;flex-direction:column;gap:5px;margin-top:5px');
     cb.append(el('div', 'W trakcie walki: „Zrzut walki” (wynik w schowku i konsoli F12) – wklej autorowi. „Podsłuch” zapisuje komendy wysyłane przy ręcznym ruchu.', null, 'opacity:.6;font-size:11px'));
-    [['Zrzut walki', () => { const r = probe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut w konsoli i schowku'); }], ['Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))], ['Pokaż komendy', () => log(JSON.stringify(learned()))]].forEach(([t, f]) => { const x = el('button', t, f); x.className = 'st-btn'; cb.appendChild(x); });
+    [['Zrzut umiejętności', () => { const r = skillsProbe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut umiejętności w konsoli i schowku'); }], ['Zrzut walki', () => { const r = probe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut w konsoli i schowku'); }], ['Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))], ['Pokaż komendy', () => log(JSON.stringify(learned()))]].forEach(([t, f]) => { const x = el('button', t, f); x.className = 'st-btn'; cb.appendChild(x); });
     logEl = el('pre', '', null, 'margin:0;white-space:pre-wrap;opacity:.7;font:10px monospace'); cb.appendChild(logEl); cal.appendChild(cb); b.appendChild(cal);
   }
   function buildWidget() {                                                               // małe okno „Spell Trigger” widoczne w walce
@@ -1333,7 +1387,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, learn, learned, step };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, learn, learned, step };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
