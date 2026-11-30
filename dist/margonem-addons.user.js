@@ -1184,18 +1184,17 @@ try {
     const lvl = +(d.lvl != null ? d.lvl : (d.level != null ? d.level : (d.points != null ? d.points : 0))) || 0, max = +(d.maxLvl || d.maxLevel || d.max || 0) || 0;
     return { id: String(id), name: String(name), icon: d.icon || d.img || d.iconUrl || '', lvl, max, learned: d.learned !== undefined ? !!d.learned : lvl > 0 };
   }
-  function fromEngine() {                                                                 // Engine.skills: getActiveSkills() → [id…]; dane (nazwa, poziom, opis) w getSkills() i getBasicSkills() pod kluczem "skill_<id>"
-    const e = E(), sk = e && e.skills; if (!sk || typeof sk.getActiveSkills !== 'function') return [];
-    let ids, data = {}; try { ids = sk.getActiveSkills(); } catch (err) { return []; }
-    ['getSkills', 'getBasicSkills'].forEach(f => { try { if (typeof sk[f] === 'function') Object.assign(data, sk[f]() || {}); } catch (err) {} });
-    if (!Array.isArray(ids)) ids = Object.keys(ids || {});
-    return ids.map(id => {
-      const d = data['skill_' + id] || data[id]; if (!d || !d.name) return null;
+  function fromEngine() {                                                                 // WSZYSTKIE aktywne umiejętności profesji (także nieopanowane): getSkills() + getBasicSkills(), typ 'active'
+    const e = E(), sk = e && e.skills; if (!sk || typeof sk.getSkills !== 'function') return [];
+    let all = {}, basic = {}; try { all = sk.getSkills() || {}; } catch (err) {} try { basic = typeof sk.getBasicSkills === 'function' ? sk.getBasicSkills() || {} : {}; } catch (err) {}
+    const conv = (id, d, rank) => {
       const m = /(\d+)\s*\/\s*(\d+)/.exec(String(d.lvl || '')), lvl = m ? +m[1] : (+d.cLvl || 0), max = m ? +m[2] : (+d.mLvl || 0);
-      const tile = document.getElementById('skill_' + id), ic = tile && tile.querySelector('.skill-icon');
-      const bg = ic ? /url\(["']?([^"')]+)/.exec(getComputedStyle(ic).backgroundImage || '') : null;
-      return { id: String(d.id != null ? d.id : id), name: String(d.name), icon: bg ? bg[1] : '', lvl, max, learned: lvl > 0, desc: d.desc || '', stats: d.allStats || null };
-    }).filter(Boolean);
+      const tile = document.getElementById('skill_' + id), ic = tile && tile.querySelector('.skill-icon'), bg = ic ? /url\(["']?([^"')]+)/.exec(getComputedStyle(ic).backgroundImage || '') : null;
+      return { id: String(d.id != null ? d.id : id), name: String(d.name), icon: bg ? bg[1] : '', lvl, max, learned: lvl > 0, desc: d.desc || '', stats: d.allStats || null, rank };
+    };
+    const out = Object.keys(basic).filter(k => basic[k] && basic[k].name).map((k, i) => conv(basic[k].id, basic[k], i));
+    const act = Object.keys(all).filter(k => all[k] && all[k].name && all[k].type === 'active').map(k => conv(all[k].id != null ? all[k].id : k.replace('skill_', ''), all[k], 1000 + (+all[k].grp || 0) * 100 + (+all[k].xy || 0)));
+    act.sort((x, y) => x.rank - y.rank); return out.concat(act);
   }
   function fromDom() {                                                                    // okno umiejętności/mistrzostwa: <div class="skill active" id="skill_<id>"> z ikoną icon-N i poziomem x/y
     const tiles = [...document.querySelectorAll('.skills-window .skill')]; const out = [], seen = new Set();
@@ -1207,12 +1206,12 @@ try {
     });
     return out;
   }
-  function readSkills(force) {
+  const profKey = () => 'skills_' + String(get(E(), 'hero.d.prof') || '');
+  function readSkills(force) {                                                            // pamięć podręczna per profesja – lista jest dostępna także poza walką i bez okna umiejętności
     if (!force && skillCache.list.length && Date.now() - skillCache.at < 5000) return skillCache.list;
     let l = []; try { l = fromEngine(); } catch (err) {} if (!l.length) { try { l = fromDom(); } catch (err) {} }
-    l = l.filter(s => s.learned);                                                         // tylko umiejętności, które postać faktycznie posiada
-    if (l.length) { skillCache.list = l; skillCache.at = Date.now(); try { api && api.storage.set('skills', l); } catch (err) {} }
-    else if (!skillCache.list.length && api) { try { skillCache.list = api.storage.get('skills', []) || []; } catch (err) {} }
+    if (l.length) { skillCache.list = l; skillCache.at = Date.now(); try { api && api.storage.set(profKey(), l); } catch (err) {} }
+    else if (!skillCache.list.length && api) { try { skillCache.list = api.storage.get(profKey(), []) || []; } catch (err) {} }
     return skillCache.list;
   }
   function skillsProbe() {                                                                // zrzut do kalibracji: otwórz okno umiejętności i wywołaj SpellTrigger.skillsProbe()
@@ -1332,12 +1331,13 @@ try {
   function sel(opts, val, onChange) { const s = document.createElement('select'); opts.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; s.appendChild(o); }); s.value = val; s.addEventListener('change', () => onChange(s.value)); return s; }
   function inp(val, onChange, ph) { const i = document.createElement('input'); i.type = 'text'; i.value = val == null ? '' : val; if (ph) i.placeholder = ph; i.addEventListener('change', () => onChange(i.value)); return i; }
   function toggle(val, onChange) { const l = el('label'); l.className = 'st-tg'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!val; c.addEventListener('change', () => onChange(c.checked)); l.append(c, document.createElement('span')); return l; }
-  function skillField(mv, onChange) {                                                    // lista umiejętności z adaptera (po kalibracji) albo wpis ręczny
-    const sk = adapter.skills();
-    if (!sk.length) return inp(mv.skill, onChange, 'id lub nazwa umiejętności (lista: otwórz okno umiejętności)');
+  function skillField(mv, onChange) {                                                    // zawsze lista rozwijana: wszystkie aktywne umiejętności profesji (bez pola tekstowego)
+    const sk = adapter.skills(); readSkills(true);
     const w = el('div', null, null, 'display:flex;gap:6px;align-items:center'), ic = el('span', null, null, 'width:28px;height:28px;flex:none;background-size:cover;border-radius:4px;border:1px solid #444');
-    const paint = v => { const x = sk.find(k => String(k.id) === String(v)); ic.style.backgroundImage = x && x.icon ? 'url(' + x.icon + ')' : 'none'; };
-    const sl = sel([['', '— wybierz —']].concat(sk.map(x => [String(x.id), x.name + (x.max ? ' (' + x.lvl + '/' + x.max + ')' : '')])), mv.skill || '', v => { paint(v); onChange(v); }); paint(mv.skill); w.append(ic, sl); return w;
+    const list = sk.slice(); if (mv.skill && !list.some(k => String(k.id) === String(mv.skill))) list.push({ id: mv.skill, name: 'Umiejętność ' + mv.skill, lvl: 0, max: 0 });
+    const paint = v => { const x = list.find(k => String(k.id) === String(v)); ic.style.backgroundImage = x && x.icon ? 'url(' + x.icon + ')' : 'none'; };
+    const first = sk.length ? '— wybierz —' : '— brak listy: otwórz raz okno umiejętności —';
+    const sl = sel([['', first]].concat(list.map(x => [String(x.id), x.name + (x.max ? ' (' + x.lvl + '/' + x.max + ')' : '')])), mv.skill || '', v => { paint(v); onChange(v); }); paint(mv.skill); w.append(ic, sl); return w;
   }
   function win(title, css, opts) {
     const w = el('div', null, null, css || ''); w.className = 'st-win'; const h = el('div'); h.className = 'st-h';
@@ -1451,7 +1451,7 @@ try {
     setAlpha(); settingsRoot = api.container; settingsRoot.classList.add('st-in'); settingsRoot.style.cssText = 'font:12px sans-serif;color:#e8e8ee'; settingsRender = renderSettings; renderSettings();
     buildWidget(); updateWidget();
     let wasIn = false;
-    setInterval(() => {
+    setInterval(() => { if (Date.now() - (skillCache.tried || 0) > (skillCache.list.length ? 15000 : 3000)) { skillCache.tried = Date.now(); try { readSkills(true); } catch (err) {} }
       try {
         const inb = adapter.inBattle();
         if (inb && !wasIn) { const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
