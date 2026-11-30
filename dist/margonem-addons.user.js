@@ -1115,10 +1115,8 @@ try {
     const c = mv.cond || { type: 'none' }, dur = num(c.turns, 0);
     if (dur > 0 && (c.type === 'no_effect' || c.type === 'effect')) {
       const ws = pool(state, c.group || 'enemy'), min = num(c.min, 1), mk = (mem.mark && mem.mark[i]) || {};
-      const own = w => Array.isArray(w.bh) ? w.bh.some(e => String(e.id) === String(mv.skill) && e.turns > 0 && e.own !== false)      // dane z dodatku rysującego ikony efektów nad wrogiem (ikona umiejętności + pozostałe tury + „moje”)
-        : mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur;                                                                       // bez niego: własny licznik tur celu
-      const has = w => Array.isArray(w.bh) ? own(w) : !!(w.effects && w.effects[c.effect] > 0);
-      return ws.filter(w => c.type === 'no_effect' ? (Array.isArray(w.bh) ? !own(w) : (!has(w) || !own(w))) : (has(w) && own(w))).length >= min;
+      const own = w => mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur, has = w => !!(w.effects && w.effects[c.effect] > 0);
+      return ws.filter(w => c.type === 'no_effect' ? (!has(w) || !own(w)) : (has(w) && own(w))).length >= min;
     }
     return condMet(c, state, rnd);
   }
@@ -1148,7 +1146,16 @@ try {
     queue.shift(); if (repeat) queue.push(q);
     return ok ? { skill: q.skill, target: t } : null;
   }
-  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue };
+  // Tury wrogów z logu walki (d.m): serwer rozstrzyga odpowiedzi wroga w tym samym pakiecie co ruch gracza i nie zawsze woła newTurn(wróg).
+  // Akcja wroga = linia „<wróg>=hp;<cel>=hp;…” (tspell + kolejna linia o tej samej parze to jedna akcja); „txt=<nazwa> - utrata tury” = tura bez akcji.
+  function enemyActions(lines, isEnemy, idByName) {
+    const out = {}, add = id => { out[id] = (out[id] || 0) + 1; }; let prev = null;
+    (lines || []).forEach(raw => { const line = String(raw), m = /^(-?\d+)=[\d.]+;(-?\d+)=[\d.]+/.exec(line);
+      if (m) { const same = prev && prev.a === m[1] && prev.b === m[2] && prev.spell; if (isEnemy(m[1]) && !same) add(m[1]); prev = { a: m[1], b: m[2], spell: /tspell=/.test(line) }; }
+      else { prev = null; const t = /txt=(.+?) - utrata tury/.exec(line); if (t) { const id = idByName && idByName(t[1]); if (id != null) add(id); } } });
+    return out;
+  }
+  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue, enemyActions };
 
   // =============== 2. ADAPTER SILNIKA (do kalibracji) ===============
   const E = () => window.Engine;
@@ -1173,10 +1180,6 @@ try {
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
           turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
-      try { const anyBh = document.querySelector('.mga-bh-effects'); if (anyBh) adapter.bhSeen = true;   // zewnętrzny dodatek pokazuje nad wrogiem ikonę umiejętności i pozostałe tury
-        if (adapter.bhSeen) arr.forEach(w => { if (w.ally) return; const $w = w._raw && w._raw.$ && (w._raw.$.jquery ? w._raw.$ : window.$(w._raw.$)); if (!$w || !$w.find) return; const out = [];
-          $w.find('.mga-bh-effect').each(function () { const ic = this.querySelector('[class*="icon-"]'), m = ic && /icon-(-?\d+)/.exec(ic.className), t = this.querySelector('.mga-bh-turns'); if (m) out.push({ id: m[1], turns: t ? parseInt(t.textContent, 10) || 0 : 1, own: /mga-bh-own/.test(this.className) }); });
-          w.bh = out; }); } catch (err) {}
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -1187,12 +1190,15 @@ try {
       const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; adapter.cdTurn = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; adapter.cdTurn[String(x[0])] = mem.turn || 0; }); adapter.cdAt = Date.now(); } catch (err) {} return o.apply(this, arguments); };
       const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
       const ud = b.updateData; if (typeof ud === 'function') b.updateData = function (d) {       // utracona tura wroga (Klątwa, ogłuszenie…) = tura w liczeniu efektów, ale gra nie woła newTurn – śladem jest linia logu „txt=<nazwa> - utrata tury”
-        try { const wl = get(E(), 'battle.warriorsList') || {}; ((d && d.m) || []).forEach(line => { const mm = /txt=(.+?) - utrata tury/.exec(String(line)); if (!mm) return; Object.keys(wl).forEach(k => { const w = wl[k]; if (w && w.name === mm[1] && w.team !== get(E(), 'battle.myteam')) { const id = String(w.id != null ? w.id : k); adapter.turnOf[id] = (adapter.turnOf[id] || 0) + 1; adapter.pend[id] = true; adapter.seq = (adapter.seq + 'X').slice(-90); } }); }); } catch (err) {}
+        try { const wl = get(E(), 'battle.warriorsList') || {}, my = get(E(), 'battle.myteam'), ids = Object.keys(wl);
+          const isEnemy = id => { const w = wl[id] || ids.map(k => wl[k]).find(x => x && String(x.id) === String(id)); return !!w && w.team !== my; };
+          const byName = nm => { const k = ids.find(x => wl[x] && wl[x].name === nm && wl[x].team !== my); return k == null ? null : String(wl[k].id != null ? wl[k].id : k); };
+          const r = enemyActions((d && d.m) || [], isEnemy, byName); Object.keys(r).forEach(id => { adapter.turnOf[id] = (adapter.turnOf[id] || 0) + r[id]; adapter.pend[id] = true; adapter.seq = (adapter.seq + 'W'.repeat(r[id])).slice(-90); }); } catch (err) {}
         return ud.apply(this, arguments); };
-      const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id); adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.curId = k; adapter.pend[k] = true; const me = get(E(), 'battle.warriorsList'); const isMe = me && me[k] && typeof me[k].isHero === 'function' && me[k].isHero(); adapter.seq = (adapter.seq + (isMe ? 'G' : 'W' + (+k < 0 ? '' : '+'))).slice(-90); } } catch (err) {} return nt.apply(this, arguments); };   // newTurn(id wojownika) – licznik tur każdego wojownika (gracz może mieć kilka tur na jedną turę wroga)
+      const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id), wl = get(E(), 'battle.warriorsList') || {}, w = wl[k]; adapter.curId = k; if (w && typeof w.isHero === 'function' && w.isHero()) adapter.seq = (adapter.seq + 'G').slice(-90); } } catch (err) {} return nt.apply(this, arguments); };   // newTurn: sygnał „nowa tura” dla gracza; tury wrogów liczy log walki (enemyActions)
     },
     cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? l : 0; },     // gra wysyła pełną listę cooldownów po każdej akcji (liczone w ruchach gracza)
-    turnOf: {}, pend: {}, slowBase: {}, slowOwn: {}, bhSeen: false, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
+    turnOf: {}, pend: {}, slowBase: {}, slowOwn: {}, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
@@ -1308,7 +1314,7 @@ try {
       if (arr.length || sk.desc) durCache[id] = d; } } catch (err) {}
     return d;
   }
-  const hlog = (st, txt) => { hist.push('[' + new Date().toLocaleTimeString() + '] tura ' + mem.turn + ' | kolejność tur (G=gracz, W=wróg): ' + adapter.seq + ' | tury wrogów: ' + st.enemies.map(w => (w.name || w.id) + '=' + w.turns).join(', ') + ' | ikony z dodatku nad wrogiem: ' + (adapter.bhSeen ? st.enemies.map(w => JSON.stringify(w.bh || [])).join(' ') : 'niewidoczne (używam licznika tur)') + ' | ' + txt); if (hist.length > 80) hist.shift(); };
+  const hlog = (st, txt) => { hist.push('[' + new Date().toLocaleTimeString() + '] tura ' + mem.turn + ' | kolejność tur (G=gracz, W=wróg): ' + adapter.seq + ' | tury wrogów: ' + st.enemies.map(w => (w.name || w.id) + '=' + w.turns).join(', ') + ' | ' + txt); if (hist.length > 80) hist.shift(); };
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
       const tag = '#' + (i + 1) + ' ' + (mv.skill || '(pusty)'); if (!mv.skill) return out.push(tag + ': nie wybrano umiejętności');
