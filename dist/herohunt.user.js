@@ -1,12 +1,14 @@
 // ==UserScript==
-// @name         HeroHunt (HHX)
+// @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.4
-// @description  Własny Hero Hunt: trasa do respów herosów z uwzględnieniem teleportów
+// @version      4.5
+// @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
 // @run-at       document-idle
 // @grant        none
+// @updateURL    https://raw.githubusercontent.com/minihnacik/margonem-addons/main/dist/herohunt.user.js
+// @downloadURL  https://raw.githubusercontent.com/minihnacik/margonem-addons/main/dist/herohunt.user.js
 // ==/UserScript==
 
 /* HeroHunt (HHX) v0.1 – własny dodatek do Margonem (Engine / NI)
@@ -17,6 +19,8 @@
  */
 (() => {
   'use strict';
+  if (window.__HHX_LOADED) return; window.__HHX_LOADED = true;       // ochrona przed podwójnym uruchomieniem (samodzielny skrypt + pakiet z panelem)
+  let HOST = null;                                                 // kontener w panelu dodatków (null = tryb samodzielny z własnym oknem)
 
   const CFG = {
     KEY: 'hhx_v2',
@@ -577,7 +581,26 @@
     });
     widget = w; applyUI();
   }
+  function buildHostUI() {                                    // tryb modułu panelu: bez własnego okna/przycisku – tylko zawartość w zakładce
+    const st = document.createElement('style'); st.textContent = '.hhx-host{font:11px sans-serif;color:#ddd}.hhx-host button{font:11px sans-serif;padding:1px 6px;cursor:pointer}'; document.head.appendChild(st);
+    HOST.classList.add('hhx-host');
+    contentEl = el('div', null, null, 'padding:2px');
+    body = el('div'); nextEl = el('div', null, null, 'margin-top:6px;color:#6fd');
+    const foot = el('div', null, null, 'margin-top:6px;border-top:1px solid #fff2;padding-top:4px;opacity:.85');
+    const info = el('span', 'Mapy: ' + Object.keys(db.maps).length + ' · herosi: ' + Object.keys(HEROES_BASE).length);
+    goBtn = el('button', '▶ Idź (' + CFG.KEY_GO.toUpperCase() + ')', () => { if (active) setAuto(!auto.on); }, 'margin:4px 4px 0 0');
+    const rst = el('button', 'Resetuj sprawdzone', () => {
+      const h = viewHero || (active && active.hero);
+      if (h) clearChecked(h); else { db.checked = {}; save(); }
+      if (active) { replan(); setAuto(false); updateNext(); }
+      const n = viewHero; if (n) renderPlan(n); else info.textContent = 'Wyczyszczono sprawdzone respy.';
+    }, 'margin-top:4px');
+    foot.append(info, document.createElement('br'), goBtn, rst);
+    contentEl.append(body, nextEl, foot); HOST.appendChild(contentEl);
+    renderList();
+  }
   function buildUI() {
+    if (HOST) return buildHostUI();
     box = el('div', null, null, 'position:fixed;z-index:9999;width:240px;max-height:55vh;display:flex;flex-direction:column;background:rgba(10,16,20,.93);color:#ddd;font:11px sans-serif;border:1px solid #3a9;border-radius:6px;box-shadow:0 2px 8px #0008');
     box.className = 'hhx-box';
     const st = document.createElement('style'); st.textContent = '.hhx-box button{font:11px sans-serif;padding:1px 6px;cursor:pointer}'; document.head.appendChild(st);
@@ -793,8 +816,13 @@
     lastPos = pos;
     updateNext();
   }
-  const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); setInterval(tick, CFG.TICK_MS);
-  } }, 500);
+  function startHH() {
+    const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); setInterval(tick, CFG.TICK_MS); } }, 500);
+  }
+  if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.5', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+      init(api) { HOST = api.container; startHH(); } });
+  } else startHH();                                                // tryb samodzielny
 
   // ---------- API do konsoli ----------
   window.HHX = {

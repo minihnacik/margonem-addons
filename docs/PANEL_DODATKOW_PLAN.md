@@ -1,4 +1,6 @@
-# Plan: panel dodatków (loader) z HeroHunterem jako modułem
+# Panel dodatków z HeroHunterem jako modułem
+
+> **Status (v0.1):** zrobione – `core/panel.js` (okno z zakładkami, rejestr, przycisk MP, włączanie modułów po odświeżeniu), HeroHunt działa jako moduł i samodzielnie, build `tools/build.js` składa `dist/`. Zostaje: wydzielenie wspólnego `core` (graf map, kolizje, ruch, magazyn), ładowanie modułów z manifestu przez URL, dane map jako osobne pliki.
 
 ## Cel
 Jeden dodatek‑panel Tampermonkey, w którym użytkownik włącza/wyłącza moduły. HeroHunter to pierwszy moduł. Wszystko w jednym repo (gist) – ładowanie modułów z URL „raw”.
