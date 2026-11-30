@@ -30,3 +30,9 @@ priorytet (kolejność liter profesji) · zdrowie poniżej/powyżej · mana poni
 
 ## Kalibracja (potrzebne dane z gry)
 W trakcie walki, w konsoli (F12): `SpellTrigger.probe()` – zrzut struktury `Engine.battle`, wojowników i umiejętności; `SpellTrigger.learn()` a potem ręczny ruch w walce i `SpellTrigger.learned()` – komendy, które gra wysyła na serwer (to pozwala wykonywać ruchy). Przyciski „Zrzut walki” i „Podsłuch” są w zakładce *Kalibracja*.
+
+## Dane gry potwierdzone nagraniem (ST.dataTap)
+- `Engine.battle.updateData(d)`: `d.w[id]` (hp, mana, energy, `buffs` = maska 9 bitów, `cooldowns` = [[id, zostało]…] liczone w ruchach gracza), `d.current`, `d.move`, `d.turns_warriors` (przewidywana kolejność tur), `d.m` (log walki: `casterId=hp;targetId=hp;tspell=<nazwa>;skillId=<id>;<efekty>`, np. `allslow_per=14` = Szadź, `critslow_per=10` = spowolnienie z krytyka).
+- `Engine.battle.newTurn(id)`: id wojownika, którego tura się zaczyna – źródło liczników tur (gracz może mieć kilka tur na jedną turę wroga).
+- Maska `buffs` (bity 0–8): głęboka rana, zranienie, krytyczna głęboka rana, zatrucie, podpalenie, spowolnienie, przyspieszenie, odmrożenie, porażenie.
+- Czas trwania efektu w warunkach „brak efektu / aktywny efekt” liczony jest w turach CELU (licznik z `newTurn(id)`), nie gracza.

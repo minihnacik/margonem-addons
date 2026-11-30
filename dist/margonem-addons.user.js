@@ -1179,17 +1179,16 @@ try {
     hook() {                                                                             // podsłuch cooldownów gry: manageCooldowns([[id, left], …])
       const b = get(E(), 'battle'); if (!b || b.__stHooked || typeof b.manageCooldowns !== 'function') return; b.__stHooked = true;
       const o = b.manageCooldowns; b.manageCooldowns = function (cd) { try { adapter.cd = {}; adapter.cdTurn = {}; (cd || []).forEach(x => { adapter.cd[String(x[0])] = +x[1] || 0; adapter.cdTurn[String(x[0])] = mem.turn || 0; }); adapter.cdAt = Date.now(); } catch (err) {} return o.apply(this, arguments); };
-      const sc = b.setCurrent; if (typeof sc === 'function') b.setCurrent = function (id) { try { const k = String(id); if (adapter.curId !== k) { adapter.curId = k; adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.sig.cur++; } } catch (err) {} return sc.apply(this, arguments); };   // tury poszczególnych wojowników: strzałka „aktualny” przeszła na id
       const um = b.updateMoveTime; if (typeof um === 'function') b.updateMoveTime = function (t) { try { if (adapter.mtLast != null && +t > adapter.mtLast) { adapter.flag = true; adapter.sig.mt++; } adapter.mtLast = +t; } catch (err) {} return um.apply(this, arguments); };
-      const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function () { try { adapter.flag = true; adapter.sig.nt++; } catch (err) {} return nt.apply(this, arguments); };
+      const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id); adapter.turnOf[k] = (adapter.turnOf[k] || 0) + 1; adapter.curId = k; } } catch (err) {} return nt.apply(this, arguments); };   // newTurn(id wojownika) – licznik tur każdego wojownika (gracz może mieć kilka tur na jedną turę wroga)
     },
-    cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? Math.max(0, l - ((mem.turn || 0) - (this.cdTurn[String(id)] || 0))) : 0; },     // cooldown gry malejący z każdą moją turą (gra nie zawsze odświeża ostatnią wartość)
-    turnOf: {}, curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0, cur: 0 },
+    cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? l : 0; },     // gra wysyła pełną listę cooldownów po każdej akcji (liczone w ruchach gracza)
+    turnOf: {}, curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
       if (id === '-1' && target && target.ally) return 'zwykły atak działa tylko na wroga (w ruchu ustawiono cel: gracz/sojusznik)';
-      if (this.cdLeft(id) > 0) return 'cooldown gry (zostało ' + this.cdLeft(id) + ', ostatnio podane przez grę: ' + this.cd[id] + ')';
+      if (this.cdLeft(id) > 0) return 'cooldown gry (zostało ' + this.cdLeft(id) + ' ruchów)';
       try { if (typeof b.checkDisabled === 'function' && b.checkDisabled(id)) return 'umiejętność wyłączona w walce'; } catch (err) {}
       let sk; try { const all = b.getAllBattleSkill(); sk = all && all[id]; } catch (err) {}
       if (!sk) return (id === '-1' || id === '-2') ? 'ok' : 'brak umiejętności w walce (nieopanowana / nie ma jej na pasku?)';
