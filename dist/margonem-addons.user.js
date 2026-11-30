@@ -1456,7 +1456,7 @@ try {
       if (k === 'effect') { if (!obj.effect) { obj.effect = EFFECTS[0]; save(); } n = sel(EFFECTS.map(x => [x, EFFECT_LABEL[x] || (x + ' (brak odczytu)')]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); }); }
       else if (k === 'armor') n = sel([['true', 'tak'], ['false', 'nie']], String(obj.armor !== false && obj.armor !== 'false'), v => { obj.armor = v === 'true'; save(); });
       else n = inp(obj[k], v => { obj[k] = v; save(); });
-      g.appendChild(field(PARAM_LABEL[k] || k, n));
+      g.appendChild(field(k === 'min' && keys.indexOf('effect') >= 0 ? 'Min. efektów' : (PARAM_LABEL[k] || k), n));   // jak w oryginale: przy warunkach efektu „Min. efektów”
     });
     return g;
   }
