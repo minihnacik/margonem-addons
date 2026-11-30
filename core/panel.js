@@ -119,6 +119,7 @@
     const id = m.def.id;
     const api = {
       id, container: m.container || document.createElement('div'),
+      drag: makeDraggable,                                   // przeciąganie okien: api.drag(węzeł, uchwyt, (x, y, przesunięto) => …)
       engine: () => window.Engine,
       storage: { get: (k, d) => read('mp:' + id + ':' + k, d), set: (k, v) => write('mp:' + id + ':' + k, v) },
       toast: msg => { const t = el('div', msg, null, 'position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#17604aee;color:#fff;padding:6px 12px;border-radius:6px;font:12px sans-serif;z-index:' + (Z + 1)); document.body.appendChild(t); setTimeout(() => t.remove(), 3000); },

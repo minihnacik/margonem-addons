@@ -15,7 +15,7 @@ Nie instaluj obu naraz – moduł ma ochronę przed podwójnym uruchomieniem, al
 | Moduł | Opis | Źródło |
 |---|---|---|
 | **HeroHunt** 4.5 | plan najszybszej trasy po respawnach herosa, marsz klawiszem T, pamięć sprawdzonych respów, uczenie kolizji | `mods/herohunt/herohunt.js` |
-| **Spell Trigger** 0.1 (w budowie) | warunkowanie ruchów w walce – zestawy, kolejka, warunki, cele ([opis](docs/SPELLTRIGGER.md)); wymaga kalibracji adaptera na prawdziwej walce | `mods/spelltrigger/spelltrigger.js` |
+| **Spell Trigger** 0.2 (w budowie) | warunkowanie ruchów w walce – zestawy, kolejka, warunki, cele ([opis](docs/SPELLTRIGGER.md)); wymaga kalibracji adaptera na prawdziwej walce | `mods/spelltrigger/spelltrigger.js` |
 
 ## Struktura
 ```

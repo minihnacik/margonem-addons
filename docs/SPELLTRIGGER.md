@@ -14,7 +14,12 @@ Efekty: combination, prepare, glare, curse, distract, stun, slow, haste, beast_m
 ## Metody wyboru celu (pierwszy spełniający)
 priorytet (kolejność liter profesji) · zdrowie poniżej/powyżej · mana poniżej/powyżej · energia poniżej/powyżej · pancerz · najniższy/najwyższy poziom · id · nazwa · **przerwij atak** (oddaje ruch graczowi, gdy warunek ruchu jest spełniony – np. przy specjalnym ataku).
 
-## Stan implementacji (v0.1)
+## Interfejs (v0.2, wzorowany na oryginale)
+- **Okno „Spell Trigger”** (przeciągalne, widoczne w walce): kropka aktywności (klik = włącz/wyłącz), wybrany zestaw, „Powtarzaj”, czerwony „Wyczyść”, „Planowane ruchy”.
+- **Ustawienia** (zakładka w panelu): widoczność tła okna, „Pokaż w walce”, aktywność przed walką PvP/PvE, zestawy (lista, dodaj `+`, usuń `✕`), nazwa zestawu, lista ruchów (↑ ↓ ✎ ✕).
+- **Edytor ruchu**: umiejętność, cooldown, limit, warunek użycia + „Dotyczy” (gracz / sojusznicy / wrogowie / wszyscy), cel (gracz / sojusznik / wróg), „Wybierz według” + parametry.
+
+## Stan implementacji (v0.2)
 | Część | Stan |
 |---|---|
 | Logika warunków, celów, zestawów, kolejki | gotowa, 36 testów (`node tests/spelltrigger_test.js`) |

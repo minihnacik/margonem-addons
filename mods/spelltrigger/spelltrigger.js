@@ -29,7 +29,7 @@
     id: ['id', ['id']], name: ['nazwa', ['name']], interrupt: ['przerwij atak', []]
   };
   const alive = list => list.filter(w => w.alive !== false);
-  const pool = (state, group) => alive(group === 'ally' ? state.allies : group === 'enemy' ? state.enemies : state.allies.concat(state.enemies));
+  const pool = (state, group) => alive(group === 'self' ? (state.me ? [state.me] : []) : group === 'ally' ? state.allies : group === 'enemy' ? state.enemies : state.allies.concat(state.enemies));   // self = postać gracza
   const num = (v, d) => (v === undefined || v === null || v === '' || isNaN(+v) ? d : +v);
 
   function condMet(cond, state, rnd) {                         // cond: { type, group:'ally|enemy|all', pct, min, effect, armor, value, attack, profs, count }
@@ -124,9 +124,9 @@
   };
 
   // =============== 3. MODUŁ + UI ===============
-  const store = { sets: [], selected: null, repeat: false, active: false, pvp: 'keep', pve: 'keep', opacity: 90, showInBattle: true, queue: [] };
+  const store = { sets: [], selected: null, editing: null, repeat: false, active: false, pvp: 'keep', pve: 'keep', opacity: 100, showInBattle: true, widgetOpen: true, minimized: false, pos: null, queue: [] };
   let api = null, mem = newMem(), lastTurn = null, logEl = null;
-  const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, castCmd: adapter.cfg.castCmd }); };
+  const save = () => { if (api) api.storage.set('state', { sets: store.sets, selected: store.selected, repeat: store.repeat, active: store.active, pvp: store.pvp, pve: store.pve, opacity: store.opacity, showInBattle: store.showInBattle, widgetOpen: store.widgetOpen, minimized: store.minimized, pos: store.pos, castCmd: adapter.cfg.castCmd }); };
   const log = (...a) => { console.log('[ST]', ...a); if (logEl) { logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 6).join('\n'); } };
 
   function step() {                                                                       // wywoływane co ~300 ms
@@ -167,91 +167,156 @@
   }
   const learned = () => (learning ? learning.seen.slice() : []);
 
-  // ---- UI ----
+  // ---- UI (wygląd jak w oryginalnym dodatku: okno w walce, ustawienia, edytor ruchu) ----
   const el = (t, text, onClick, css) => { const n = document.createElement(t); if (text != null) n.textContent = text; if (onClick) n.addEventListener('click', onClick); if (css) n.style.cssText = css; return n; };
   const uid = () => Math.random().toString(36).slice(2, 9);
-  const selectOf = (opts, val, onChange) => { const s = document.createElement('select'); opts.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; s.appendChild(o); }); s.value = val; s.addEventListener('change', () => onChange(s.value)); return s; };
-  const inputOf = (val, onChange, w, ph) => { const i = document.createElement('input'); i.value = val == null ? '' : val; if (ph) i.placeholder = ph; i.style.cssText = 'width:' + (w || 60) + 'px;font:11px sans-serif'; i.addEventListener('change', () => onChange(i.value)); return i; };
-  const PARAM_LABEL = { pct: '%', min: 'min. celów', effect: 'efekt', armor: 'zniszczony', value: 'wartość', attack: 'nazwa ataku', profs: 'profesje (mhtwpb)', count: 'liczba', id: 'id', name: 'nazwa' };
-
-  function paramFields(obj, keys, rerender) {
-    const wrap = el('span', null, null, 'display:inline-flex;gap:4px;flex-wrap:wrap');
+  const GROUPS_COND = [['self', 'gracz'], ['ally', 'sojusznicy'], ['enemy', 'wrogowie'], ['all', 'wszyscy']];
+  const GROUPS_TARGET = [['self', 'gracz'], ['ally', 'sojusznik'], ['enemy', 'wróg']];
+  const lab = (list, v) => (list.find(x => x[0] === v) || [v, v])[1];
+  const PARAM_LABEL = { pct: 'Procent', min: 'Min. celów', effect: 'Efekt', armor: 'Pancerz zniszczony', value: 'Wartość', attack: 'Nazwa ataku', profs: 'Profesja / Priorytet', count: 'Liczba celów', id: 'ID', name: 'Nazwa' };
+  const CSS = `.st-win{position:fixed;z-index:100002;background:rgba(var(--st-bg,8,8,12),var(--st-a,.94));color:#e8e8ee;font:12px sans-serif;border:1px solid #3a3a46;border-radius:8px;box-shadow:0 4px 16px #000a;min-width:230px}
+:is(.st-win,.st-in) *{box-sizing:border-box}.st-h{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:move;user-select:none}.st-h b{flex:1;text-align:center;font-size:13px}
+.st-ic{background:none;border:0;color:#cfcfd8;cursor:pointer;font:14px sans-serif;padding:0 3px}.st-ic:hover{color:#fff}
+.st-b{padding:4px 10px 10px;display:flex;flex-direction:column;gap:7px}.st-l{color:#cfcfd8;font-weight:bold;font-size:11px;margin-bottom:2px}
+:is(.st-win,.st-in) select,:is(.st-win,.st-in) input[type=text],:is(.st-win,.st-in) input:not([type]){width:100%;background:#15151c;color:#e8e8ee;border:1px solid #3a3a46;border-radius:14px;padding:5px 10px;font:12px sans-serif;outline:0}
+:is(.st-win,.st-in) select:focus,:is(.st-win,.st-in) input:focus{border-color:#5a8}.st-row{display:flex;gap:8px;align-items:center}.st-row>*{flex:1}.st-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.st-tg{position:relative;display:inline-block;width:40px;height:20px;flex:none!important}.st-tg input{display:none}.st-tg span{position:absolute;inset:0;background:#2a2a34;border-radius:12px;border:1px solid #444;transition:.15s}
+.st-tg span:before{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#bbb;transition:.15s}.st-tg input:checked+span{background:#1c7a45;border-color:#3c9}.st-tg input:checked+span:before{transform:translateX(20px);background:#fff}
+.st-btn{background:#16161d;color:#e8e8ee;border:1px solid #3a3a46;border-radius:14px;padding:6px 12px;cursor:pointer;font:12px sans-serif}.st-btn:hover{border-color:#5a8}.st-red{background:#8c1d2a;border-color:#c33;font-weight:bold}
+.st-card{display:flex;gap:8px;align-items:center;background:#15151c;border:1px solid #3a3a46;border-radius:8px;padding:5px}.st-card .t{flex:1;min-width:0;line-height:1.35}.st-card .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-icon{width:30px;height:30px;border-radius:5px;background:#2a2a34;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-weight:bold;flex:none}.st-dot{width:14px;height:14px;border-radius:50%;background:#555;border:2px solid #333;cursor:pointer;flex:none}.st-dot.on{background:#2c5;box-shadow:0 0 6px #2c5}
+.st-cols{display:flex;flex-direction:column;gap:2px;flex:none}.st-opt{opacity:.55;font-size:10px;margin-top:2px}`;
+  let styled = false, widget = null, wRefs = null, editor = null, settingsRender = null, settingsRoot = null, dragFn = null;
+  const dragOf = (node, handle, end) => (dragFn || (() => {}))(node, handle, end);
+  const setAlpha = () => { document.documentElement.style.setProperty('--st-a', String(Math.max(.15, store.opacity / 100))); };
+  function field(label, node) { const d = el('div'); d.append(el('div', label, null, 'color:#cfcfd8;font-weight:bold;font-size:11px;margin-bottom:2px'), node); return d; }
+  function sel(opts, val, onChange) { const s = document.createElement('select'); opts.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; s.appendChild(o); }); s.value = val; s.addEventListener('change', () => onChange(s.value)); return s; }
+  function inp(val, onChange, ph) { const i = document.createElement('input'); i.type = 'text'; i.value = val == null ? '' : val; if (ph) i.placeholder = ph; i.addEventListener('change', () => onChange(i.value)); return i; }
+  function toggle(val, onChange) { const l = el('label'); l.className = 'st-tg'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!val; c.addEventListener('change', () => onChange(c.checked)); l.append(c, document.createElement('span')); return l; }
+  function skillField(mv, onChange) {                                                    // lista umiejętności z adaptera (po kalibracji) albo wpis ręczny
+    const sk = adapter.skills();
+    return sk.length ? sel([['', '— wybierz —']].concat(sk.map(x => [String(x.id), x.name])), mv.skill || '', onChange) : inp(mv.skill, onChange, 'id lub nazwa umiejętności');
+  }
+  function win(title, css, opts) {
+    const w = el('div', null, null, css || ''); w.className = 'st-win'; const h = el('div'); h.className = 'st-h';
+    const t = el('b', title); h.appendChild(t); const body = el('div'); body.className = 'st-b'; w.append(h, body);
+    return { w, h, body, t };
+  }
+  function paramBlock(obj, keys) {
+    const g = el('div'); g.className = 'st-grid';
     keys.forEach(k => {
-      if (k === 'effect') wrap.appendChild(selectOf(EFFECTS.map(x => [x, x]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); }));
-      else if (k === 'armor') wrap.appendChild(selectOf([['true', 'tak'], ['false', 'nie']], String(obj.armor !== false && obj.armor !== 'false'), v => { obj.armor = v === 'true'; save(); }));
-      else wrap.appendChild(inputOf(obj[k], v => { obj[k] = v; save(); }, k === 'profs' || k === 'attack' || k === 'name' ? 80 : 44, PARAM_LABEL[k]));
+      let n;
+      if (k === 'effect') n = sel(EFFECTS.map(x => [x, x]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); });
+      else if (k === 'armor') n = sel([['true', 'tak'], ['false', 'nie']], String(obj.armor !== false && obj.armor !== 'false'), v => { obj.armor = v === 'true'; save(); });
+      else n = inp(obj[k], v => { obj[k] = v; save(); });
+      g.appendChild(field(PARAM_LABEL[k] || k, n));
     });
-    return wrap;
+    return g;
   }
-  function moveEditor(set, mv, i, rerender) {
-    const box = el('div', null, null, 'border:1px solid #fff2;border-radius:4px;padding:4px;margin:4px 0;display:flex;flex-direction:column;gap:3px');
-    const dl = 'st-skills'; const top = el('div', null, null, 'display:flex;gap:4px;align-items:center;flex-wrap:wrap');
-    top.append(el('b', (i + 1) + '.'), inputOf(mv.skill, v => { mv.skill = v; save(); }, 90, 'umiejętność'), el('span', 'odn.'), inputOf(mv.cooldown, v => { mv.cooldown = num(v, 0); save(); }, 28), el('span', 'limit'), inputOf(mv.limit, v => { mv.limit = num(v, 0); save(); }, 28));
-    top.append(el('button', '↑', () => { if (i > 0) { set.moves.splice(i - 1, 0, set.moves.splice(i, 1)[0]); save(); rerender(); } }), el('button', '↓', () => { if (i < set.moves.length - 1) { set.moves.splice(i + 1, 0, set.moves.splice(i, 1)[0]); save(); rerender(); } }), el('button', '✕', () => { set.moves.splice(i, 1); save(); rerender(); }));
-    mv.cond = mv.cond || { type: 'none', group: 'enemy' }; mv.method = mv.method || { type: 'priority' };
-    const cr = el('div', null, null, 'display:flex;gap:4px;align-items:center;flex-wrap:wrap'); cr.append(el('span', 'warunek:'),
-      selectOf(Object.keys(COND_TYPES).map(k => [k, COND_TYPES[k][0]]), mv.cond.type, v => { mv.cond.type = v; save(); rerender(); }),
-      selectOf([['enemy', 'wrogowie'], ['ally', 'sojusznicy'], ['all', 'wszyscy']], mv.cond.group || 'enemy', v => { mv.cond.group = v; save(); }), paramFields(mv.cond, COND_TYPES[mv.cond.type][1]));
-    const tr = el('div', null, null, 'display:flex;gap:4px;align-items:center;flex-wrap:wrap'); tr.append(el('span', 'cel:'),
-      selectOf([['enemy', 'wróg'], ['ally', 'sojusznik (też ja)']], mv.group || 'enemy', v => { mv.group = v; save(); }),
-      selectOf(Object.keys(TARGET_TYPES).map(k => [k, TARGET_TYPES[k][0]]), mv.method.type, v => { mv.method.type = v; save(); rerender(); }), paramFields(mv.method, TARGET_TYPES[mv.method.type][1]));
-    box.append(top, cr, tr); return box;
-  }
-  function build(root) {
-    root.style.cssText = 'font:11px sans-serif;color:#ddd';
-    const st = document.createElement('style'); st.textContent = '.st-root button{font:11px sans-serif;padding:1px 6px;cursor:pointer}.st-root select,.st-root input{background:#111;color:#ddd;border:1px solid #fff3;border-radius:3px}'; document.head.appendChild(st);
-    root.classList.add('st-root');
-    const view = el('div'); root.appendChild(view);
-    logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;opacity:.7;font:10px monospace');
-    function render() {
-      view.textContent = '';
-      const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;flex-wrap:wrap');
-      const act = el('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = store.active; cb.addEventListener('change', () => { store.active = cb.checked; save(); }); act.append(cb, ' aktywny'); top.appendChild(act);
-      top.append(el('span', 'zestaw:'), selectOf([['', '— brak —']].concat(store.sets.map(s => [s.id, s.name])), store.selected || '', v => { store.selected = v || null; save(); }));
-      const rep = el('label'); const rc = document.createElement('input'); rc.type = 'checkbox'; rc.checked = store.repeat; rc.addEventListener('change', () => { store.repeat = rc.checked; save(); }); rep.append(rc, ' powtarzaj'); top.appendChild(rep);
-      top.append(el('button', 'Wyczyść kolejkę', () => { store.queue.length = 0; render(); }));
-      view.appendChild(top);
-      // kolejka
-      const q = el('div', null, null, 'margin:6px 0');
-      q.appendChild(el('b', 'Kolejka ruchów (' + store.queue.length + ')'));
-      store.queue.forEach((it, i) => q.appendChild(el('div', (i + 1) + '. ' + it.skill + (it.target ? ' → ' + it.target : ''), () => { store.queue.splice(i, 1); render(); }, 'cursor:pointer;padding:1px 4px;border-bottom:1px solid #fff1')));
-      const add = el('div', null, null, 'display:flex;gap:4px;margin-top:3px'); const qi = inputOf('', () => {}, 100, 'umiejętność'); add.append(qi, el('button', '+ do kolejki', () => { if (qi.value) { store.queue.push({ skill: qi.value }); render(); } })); q.appendChild(add);
-      q.appendChild(el('div', 'Kliknij pozycję, aby ją usunąć. (Dodawanie PPM na pasku umiejętności – po kalibracji.)', null, 'opacity:.5;margin-top:2px'));
-      view.appendChild(q);
-      // zestawy
-      const sw = el('div', null, null, 'margin:6px 0'); sw.appendChild(el('b', 'Zestawy ruchów'));
-      store.sets.forEach(set => {
-        const d = el('details', null, null, 'border-top:1px solid #fff2;margin-top:4px'); d.open = store.selected === set.id;
-        const sum = el('summary', set.name + ' (' + set.moves.length + ')', null, 'cursor:pointer'); d.appendChild(sum);
-        const nm = el('div', null, null, 'display:flex;gap:4px;margin:3px 0'); nm.append(inputOf(set.name, v => { set.name = v || set.name; save(); sum.textContent = set.name + ' (' + set.moves.length + ')'; }, 120), el('button', 'Usuń zestaw', () => { store.sets = store.sets.filter(s => s !== set); if (store.selected === set.id) store.selected = null; save(); render(); })); d.appendChild(nm);
-        set.moves.forEach((mv, i) => d.appendChild(moveEditor(set, mv, i, render)));
-        d.appendChild(el('button', '+ Dodaj ruch', () => { set.moves.push({ skill: '', cooldown: 0, limit: 0, cond: { type: 'none', group: 'enemy' }, group: 'enemy', method: { type: 'priority' } }); save(); render(); }));
-        sw.appendChild(d);
-      });
-      sw.appendChild(el('button', '+ Nowy zestaw', () => { const s = { id: uid(), name: 'Zestaw ' + (store.sets.length + 1), moves: [] }; store.sets.push(s); store.selected = store.selected || s.id; save(); render(); }, 'margin-top:6px'));
-      view.appendChild(sw);
-      // ustawienia
-      const se = el('details', null, null, 'border-top:1px solid #fff2;margin-top:6px'); se.appendChild(el('summary', 'Ustawienia', null, 'cursor:pointer'));
-      const modes = [['keep', 'bez zmian'], ['on', 'włącz'], ['off', 'wyłącz']];
-      se.append(el('div', 'Przed walką PvP:'), selectOf(modes, store.pvp, v => { store.pvp = v; save(); }), el('div', 'Przed walką PvE:'), selectOf(modes, store.pve, v => { store.pve = v; save(); }));
-      view.appendChild(se);
-      // kalibracja
-      const cal = el('details', null, null, 'border-top:1px solid #fff2;margin-top:6px'); cal.appendChild(el('summary', 'Kalibracja (diagnostyka walki)', null, 'cursor:pointer'));
-      cal.append(el('div', '1) W trakcie walki kliknij „Zrzut walki” i wklej wynik z konsoli (F12) autorowi. 2) „Podsłuch” zapisuje komendy, które gra wysyła przy ręcznym ruchu.', null, 'opacity:.7;margin:3px 0'),
-        el('button', 'Zrzut walki', () => { const r = probe(); log('zrzut w konsoli; ST.probe() zwraca JSON'); try { navigator.clipboard.writeText(r); } catch (err) {} }),
-        el('button', 'Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))), el('button', 'Pokaż komendy', () => log(JSON.stringify(learned()))));
-      view.append(cal, logEl);
+  function openEditor(set, mv) {                                                         // „Edytor ruchu”
+    if (editor) editor.w.remove();
+    const e = win('Edytor ruchu', 'left:30px;top:50px;width:270px'); editor = e;
+    const x = el('button', '✕', () => { e.w.remove(); editor = null; settingsRender && settingsRender(); }); x.className = 'st-ic'; e.h.appendChild(x);
+    mv.cond = mv.cond || { type: 'none', group: 'self' }; mv.method = mv.method || { type: 'priority' }; mv.group = mv.group || 'self';
+    function draw() {
+      e.body.textContent = '';
+      const top = el('div'); top.className = 'st-row'; const ic = el('div', (mv.skill || '?').toString().slice(0, 1).toUpperCase()); ic.className = 'st-icon'; ic.style.flex = 'none';
+      top.append(ic, field('Umiejętność', skillField(mv, v => { mv.skill = v; save(); draw(); }))); e.body.appendChild(top);
+      const g1 = el('div'); g1.className = 'st-grid'; g1.append(field('Cooldown', inp(mv.cooldown, v => { mv.cooldown = num(v, 0); save(); })), field('Limit', inp(mv.limit, v => { mv.limit = num(v, 0); save(); }))); e.body.appendChild(g1);
+      const g2 = el('div'); g2.className = 'st-grid';
+      g2.append(field('Warunek użycia', sel(Object.keys(COND_TYPES).map(k => [k, COND_TYPES[k][0]]), mv.cond.type, v => { mv.cond.type = v; save(); draw(); })), field('Dotyczy', sel(GROUPS_COND, mv.cond.group || 'self', v => { mv.cond.group = v; save(); }))); e.body.appendChild(g2);
+      if (COND_TYPES[mv.cond.type][1].length) e.body.appendChild(paramBlock(mv.cond, COND_TYPES[mv.cond.type][1]));
+      const g3 = el('div'); g3.className = 'st-grid';
+      g3.append(field('Cel', sel(GROUPS_TARGET, mv.group, v => { mv.group = v; save(); })), field('Wybierz według', sel(Object.keys(TARGET_TYPES).map(k => [k, TARGET_TYPES[k][0]]), mv.method.type, v => { mv.method.type = v; save(); draw(); }))); e.body.appendChild(g3);
+      if (TARGET_TYPES[mv.method.type][1].length) e.body.appendChild(paramBlock(mv.method, TARGET_TYPES[mv.method.type][1]));
     }
-    render();
+    draw(); document.body.appendChild(e.w); dragOf(e.w, e.h, () => {});
+  }
+  function moveCard(set, mv, i, render) {
+    const c = el('div'); c.className = 'st-card'; const ic = el('div', (mv.skill || '?').toString().slice(0, 1).toUpperCase()); ic.className = 'st-icon';
+    const t = el('div'); t.className = 't'; const cd = mv.cond || { type: 'none' }, mt = mv.method || { type: 'priority' };
+    t.append(el('div', (mv.cooldown || 0) + ' | ' + (mv.limit || 0) + ', ' + COND_TYPES[cd.type || 'none'][0] + (cd.type && cd.type !== 'none' ? ' (' + lab(GROUPS_COND, cd.group || 'self') + ')' : '')), el('div', lab(GROUPS_TARGET, mv.group || 'self') + ', ' + TARGET_TYPES[mt.type || 'priority'][0], null, 'opacity:.7'));
+    t.title = String(mv.skill || '');
+    const col = el('div'); col.className = 'st-cols';
+    const b = (txt, f) => { const x = el('button', txt, f); x.className = 'st-ic'; return x; };
+    const r1 = el('div', null, null, 'display:flex'), r2 = el('div', null, null, 'display:flex');
+    r1.append(b('↑', () => { if (i > 0) { set.moves.splice(i - 1, 0, set.moves.splice(i, 1)[0]); save(); render(); } }), b('↓', () => { if (i < set.moves.length - 1) { set.moves.splice(i + 1, 0, set.moves.splice(i, 1)[0]); save(); render(); } }));
+    r2.append(b('✎', () => openEditor(set, mv)), b('✕', () => { set.moves.splice(i, 1); save(); render(); }));
+    col.append(r1, r2); c.append(ic, t, col); return c;
+  }
+  function renderSettings() {                                                            // zawartość zakładki panelu = „ustawienia dodatku”
+    const root = settingsRoot; if (!root) return; root.textContent = '';
+    const b = el('div'); b.className = 'st-b'; root.appendChild(b);
+    const op = document.createElement('input'); op.type = 'range'; op.min = 15; op.max = 100; op.value = store.opacity; op.style.cssText = 'width:100%;accent-color:#2c5';
+    const opl = el('div', 'Widoczność tła okna (' + store.opacity + '%)', null, 'color:#cfcfd8;font-weight:bold;font-size:11px;margin-bottom:2px');
+    op.addEventListener('input', () => { store.opacity = +op.value; opl.textContent = 'Widoczność tła okna (' + store.opacity + '%)'; setAlpha(); save(); });
+    const d = el('div'); d.append(opl, op); b.appendChild(d);
+    const r1 = el('div'); r1.className = 'st-row'; r1.append(el('span', 'Pokaż w walce', null, 'flex:1'), toggle(store.showInBattle, v => { store.showInBattle = v; save(); })); b.appendChild(r1);
+    const r2 = el('div'); r2.className = 'st-row'; r2.append(el('span', 'Okno dodatku', null, 'flex:1'), toggle(store.widgetOpen, v => { store.widgetOpen = v; save(); updateWidget(); })); b.appendChild(r2);
+    const md = [['keep', 'bez zmian'], ['on', 'Włącz'], ['off', 'Wyłącz']], pr = el('div'); pr.className = 'st-grid';
+    pr.append(field('Przed walką PvP', sel(md, store.pvp, v => { store.pvp = v; save(); })), field('Przed walką PvE', sel(md, store.pve, v => { store.pve = v; save(); }))); b.appendChild(pr);
+    b.appendChild(el('div', 'Zestawy ruchów', null, 'text-align:center;font-weight:bold;margin-top:4px'));
+    const sr = el('div'); sr.className = 'st-row'; sr.style.gap = '4px';
+    const ss = sel(store.sets.map(s => [s.id, s.name]), store.editing || (store.sets[0] && store.sets[0].id) || '', v => { store.editing = v; renderSettings(); });
+    const del = el('button', '✕', () => { const s = store.sets.find(x => x.id === ss.value); if (!s) return; store.sets = store.sets.filter(x => x !== s); if (store.selected === s.id) store.selected = null; store.editing = null; save(); renderSettings(); updateWidget(); }); del.className = 'st-ic'; del.style.flex = 'none';
+    const add = el('button', '+', () => { const s = { id: uid(), name: 'Nowy zestaw ' + (store.sets.length + 1), moves: [] }; store.sets.push(s); store.editing = s.id; if (!store.selected) store.selected = s.id; save(); renderSettings(); updateWidget(); }); add.className = 'st-ic'; add.style.cssText = 'flex:none;font-size:18px';
+    sr.append(ss, del, add); b.appendChild(sr);
+    const set = store.sets.find(s => s.id === ss.value);
+    if (set) {
+      b.appendChild(field('Nazwa zestawu', inp(set.name, v => { set.name = v || set.name; save(); renderSettings(); updateWidget(); })));
+      b.appendChild(el('div', 'Lista ruchów', null, 'text-align:center;font-weight:bold'));
+      set.moves.forEach((mv, i) => b.appendChild(moveCard(set, mv, i, renderSettings)));
+      const ad = el('button', 'Dodaj ruch', () => { const mv = { skill: '', cooldown: 0, limit: 0, cond: { type: 'none', group: 'self' }, group: 'self', method: { type: 'priority' } }; set.moves.push(mv); save(); renderSettings(); openEditor(set, mv); }); ad.className = 'st-btn'; b.appendChild(ad);
+    } else b.appendChild(el('div', 'Brak zestawów – kliknij „+”.', null, 'opacity:.6;text-align:center'));
+    const cal = el('details', null, null, 'border-top:1px solid #fff2;padding-top:4px'); cal.appendChild(el('summary', 'Kalibracja (diagnostyka walki)', null, 'cursor:pointer;opacity:.7'));
+    const cb = el('div', null, null, 'display:flex;flex-direction:column;gap:5px;margin-top:5px');
+    cb.append(el('div', 'W trakcie walki: „Zrzut walki” (wynik w schowku i konsoli F12) – wklej autorowi. „Podsłuch” zapisuje komendy wysyłane przy ręcznym ruchu.', null, 'opacity:.6;font-size:11px'));
+    [['Zrzut walki', () => { const r = probe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut w konsoli i schowku'); }], ['Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))], ['Pokaż komendy', () => log(JSON.stringify(learned()))]].forEach(([t, f]) => { const x = el('button', t, f); x.className = 'st-btn'; cb.appendChild(x); });
+    logEl = el('pre', '', null, 'margin:0;white-space:pre-wrap;opacity:.7;font:10px monospace'); cb.appendChild(logEl); cal.appendChild(cb); b.appendChild(cal);
+  }
+  function buildWidget() {                                                               // małe okno „Spell Trigger” widoczne w walce
+    const w = win('Spell Trigger', 'right:14px;top:70px;width:230px'); widget = w; wRefs = {};
+    const dot = el('div', null, () => { store.active = !store.active; save(); updateWidget(); }); dot.className = 'st-dot'; dot.title = 'Aktywny / nieaktywny'; w.h.insertBefore(dot, w.t);
+    const mn = el('button', '⤡', () => { store.minimized = !store.minimized; save(); updateWidget(); }); mn.className = 'st-ic'; const cl = el('button', '✕', () => { store.widgetOpen = false; save(); updateWidget(); settingsRender && settingsRender(); }); cl.className = 'st-ic';
+    w.h.append(mn, cl);
+    wRefs.dot = dot; wRefs.sel = el('div'); wRefs.rep = el('div'); wRefs.q = el('div', '', null, 'text-align:center;font-weight:bold;font-size:11px');
+    w.body.append(wRefs.sel, wRefs.rep, wRefs.q);
+    document.body.appendChild(w.w); dragOf(w.w, w.h, (x, y, moved) => { if (moved) { store.pos = [x, y]; save(); } });
+    if (store.pos) { w.w.style.left = store.pos[0] + 'px'; w.w.style.top = store.pos[1] + 'px'; w.w.style.right = 'auto'; }
+  }
+  function updateWidget() {
+    if (!widget) return;
+    const vis = store.widgetOpen || (store.showInBattle && adapter.inBattle());
+    widget.w.style.display = vis ? 'block' : 'none'; widget.body.style.display = store.minimized ? 'none' : 'flex';
+    wRefs.dot.className = 'st-dot' + (store.active ? ' on' : '');
+    if (store.minimized || !vis) return;
+    const key = JSON.stringify([store.sets.map(s => [s.id, s.name]), store.selected, store.repeat]);
+    if (wRefs.key !== key) {
+      wRefs.key = key; wRefs.sel.textContent = ''; wRefs.rep.textContent = '';
+      wRefs.sel.appendChild(field('Wybrany zestaw', sel([['', '— brak —']].concat(store.sets.map(s => [s.id, s.name])), store.selected || '', v => { store.selected = v || null; save(); })));
+      const rep = el('div'); rep.className = 'st-row'; const rb = el('button', 'Wyczyść', () => { store.queue.length = 0; updateWidget(); }); rb.className = 'st-btn st-red';
+      rep.append(el('span', 'Powtarzaj', null, 'flex:none'), toggle(store.repeat, v => { store.repeat = v; save(); }), rb); wRefs.rep.appendChild(rep);
+    }
+    wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
   const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, learn, learned, step };
   const start = (a) => {
-    api = a;
+    api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
     if (saved) { Object.assign(store, saved); if (saved.castCmd) adapter.cfg.castCmd = saved.castCmd; }
-    build(api.container); setInterval(() => { try { step(); } catch (err) { console.warn('[ST]', err); } }, 300);
+    if (!styled) { styled = true; const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
+    setAlpha(); settingsRoot = api.container; settingsRoot.classList.add('st-in'); settingsRoot.style.cssText = 'font:12px sans-serif;color:#e8e8ee'; settingsRender = renderSettings; renderSettings();
+    buildWidget(); updateWidget();
+    let wasIn = false;
+    setInterval(() => {
+      try {
+        const inb = adapter.inBattle();
+        if (inb && !wasIn) { const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
+        wasIn = inb; updateWidget(); step();
+      } catch (err) { console.warn('[ST]', err); }
+    }, 300);
   };
-  if (window.MargoPanel) window.MargoPanel.register({ id: 'spelltrigger', name: 'Spell Trigger', version: '0.1', description: 'Warunkowanie ruchów w walce: zestawy, kolejka, warunki i cele.', init: start });
+  if (window.MargoPanel) window.MargoPanel.register({ id: 'spelltrigger', name: 'Spell Trigger', version: '0.2', description: 'Warunkowanie ruchów w walce: zestawy, kolejka, warunki i cele.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();

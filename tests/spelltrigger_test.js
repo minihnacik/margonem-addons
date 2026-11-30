@@ -5,7 +5,7 @@ let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('✗', m); } 
 const W = (o) => Object.assign({ id: Math.random(), name: 'x', ally: false, prof: 'w', lvl: 10, hp: 100, mana: 100, energy: 100, effects: {}, armorBroken: false, combo: 0, disabled: false, preparing: null, alive: true }, o);
 const me = W({ id: 1, name: 'Ja', ally: true, prof: 'm' }), ally = W({ id: 2, name: 'Healer', ally: true, prof: 'p', hp: 30 });
 const e1 = W({ id: 10, name: 'Orc', prof: 'w', hp: 80, lvl: 20 }), e2 = W({ id: 11, name: 'Mag', prof: 'm', hp: 20, lvl: 15, effects: { stun: 1 }, disabled: true }), e3 = W({ id: 12, name: 'Łuk', prof: 'h', hp: 55, lvl: 30, armorBroken: true });
-const st = { allies: [me, ally], enemies: [e1, e2, e3] };
+const st = { me, allies: [me, ally], enemies: [e1, e2, e3] };
 // warunki
 ok(L.condMet({ type: 'none' }, st), 'brak = zawsze');
 ok(L.condMet({ type: 'hp_below', group: 'enemy', pct: 30 }, st), 'zdrowie poniżej 30% u wroga (Mag 20%)');
@@ -55,4 +55,7 @@ ok(r && r.yield, 'przerwij atak → ruch oddany graczowi');
 const q = [{ skill: 'a' }, { skill: 'b' }];
 let m1 = L.nextFromQueue(q, st, null, false); ok(m1.skill === 'a' && q.length === 1, 'kolejka: pierwszy ruch i usunięcie');
 const q2 = [{ skill: 'a' }]; m1 = L.nextFromQueue(q2, st, () => false, true); ok(m1 === null && q2.length === 1, 'kolejka: porażka → gracz; „powtarzaj” zostawia ruch');
+const lowMe = W({ id: 1, ally: true, hp: 25 }); const stS = { me: lowMe, allies: [lowMe, ally], enemies: [e1] };
+ok(L.condMet({ type: 'hp_below', group: 'self', pct: 30 }, stS) && !L.condMet({ type: 'hp_below', group: 'self', pct: 30 }, { me, allies: [me], enemies: [] }), 'warunek „dotyczy: gracz”');
+ok(L.pickTarget({ type: 'priority' }, 'self', stS) === lowMe, 'cel: gracz');
 console.log(fail ? fail + ' BŁĘDÓW' : 'wszystko OK'); process.exit(fail ? 1 : 0);

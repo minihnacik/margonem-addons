@@ -13,7 +13,7 @@
     {
       "id": "spelltrigger",
       "name": "Spell Trigger",
-      "version": "0.1",
+      "version": "0.2",
       "file": "mods/spelltrigger/spelltrigger.js",
       "description": "Warunkowanie ruchów w walce: zestawy, kolejka, warunki i cele"
     }
