@@ -13,7 +13,8 @@
   // =============== 1. LOGIKA ===============
   // Wojownik (znormalizowany): { id, name, ally, prof:'m|h|t|w|p|b', lvl, hp, mana, energy (0-100), effects:{klucz:ile}, armorBroken, combo, disabled, preparing:{name,phase}|null, alive }
   const PROFS = { m: 'mag', h: 'łowca', t: 'tropiciel', w: 'wojownik', p: 'paladyn', b: 'tancerz ostrzy' };
-  const EFFECTS = ['combination', 'prepare', 'glare', 'curse', 'distract', 'stun', 'slow', 'haste', 'beast_mark', 'heal_debuff', 'heal_target', 'heal_all', 'last_heal', 'res_shield', 'holy_touch'];
+  const EFFECTS = ['slow', 'haste', 'poison', 'burn', 'shock', 'thaw', 'wound', 'deep_wound', 'crit_deep_wound', 'combination', 'prepare', 'glare', 'curse', 'distract', 'stun', 'beast_mark', 'heal_debuff', 'heal_target', 'heal_all', 'last_heal', 'res_shield', 'holy_touch'];
+  const EFFECT_LABEL = { slow: 'slow – spowolnienie', haste: 'haste – przyspieszenie', poison: 'poison – zatrucie', burn: 'burn – podpalenie', shock: 'shock – porażenie', thaw: 'thaw – odmrożenie', wound: 'wound – zranienie', deep_wound: 'deep_wound – głęboka rana', crit_deep_wound: 'crit_deep_wound – krytyczna głęboka rana' };
   const COND_TYPES = {                       // klucz → [etykieta, parametry]
     none: ['brak', []], random: ['losowo', ['pct']],
     hp_below: ['zdrowie poniżej', ['pct', 'min']], hp_above: ['zdrowie powyżej', ['pct', 'min']],
@@ -103,8 +104,10 @@
   const E = () => window.Engine;
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const first = (o, paths) => { for (const p of paths) { const v = get(o, p); if (v !== undefined && v !== null) return v; } return undefined; };
-  // buffs wojownika w grze = 9-bitowa maska (updateWarriorBuffs: r>>c&1, c=0..8). HIPOTEZA: bit c = EFFECTS[c] (combination, prepare, glare, curse, distract, stun, slow, haste, beast_mark) – weryfikacja: ST.buffNames()
-  const BUFF_BITS = EFFECTS.slice(0, 9);
+  // buffs wojownika w grze = 9-bitowa maska ikon (updateWarriorBuffs: r>>c&1, c=0..8). Nazwy potwierdzone ST.buffNames() w grze:
+  // 0 Głęboka rana, 1 Zranienie, 2 Krytyczna głęboka rana, 3 Zatrucie, 4 Podpalenie, 5 Spowolnienie, 6 Przyspieszenie, 7 Odmrożenie, 8 Porażenie.
+  // Pozostałe efekty (stun, glare, curse, distract, prepare, combination, beast_mark, heal_*, res_shield, holy_touch) NIE są w tej masce – brak odczytu.
+  const BUFF_BITS = ['deep_wound', 'wound', 'crit_deep_wound', 'poison', 'burn', 'slow', 'haste', 'thaw', 'shock'];
   function decodeBuffs(mask) {
     if (mask && typeof mask === 'object') return mask;                                    // już obiekt {klucz: ile}
     const o = {}, m = +mask || 0; for (let c = 0; c < BUFF_BITS.length; c++) if (m >> c & 1) o[BUFF_BITS[c]] = 1; return o;
@@ -119,7 +122,7 @@
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: !!(decodeBuffs(w.buffs).glare || decodeBuffs(w.buffs).stun || decodeBuffs(w.buffs).distract), preparing: decodeBuffs(w.buffs).prepare ? { name: '', phase: 0 } : null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+          effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -372,7 +375,7 @@
     const g = el('div'); g.className = 'st-grid';
     keys.forEach(k => {
       let n;
-      if (k === 'effect') n = sel(EFFECTS.map(x => [x, x]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); });
+      if (k === 'effect') n = sel(EFFECTS.map(x => [x, EFFECT_LABEL[x] || (x + ' (brak odczytu)')]), obj.effect || EFFECTS[0], v => { obj.effect = v; save(); });
       else if (k === 'armor') n = sel([['true', 'tak'], ['false', 'nie']], String(obj.armor !== false && obj.armor !== 'false'), v => { obj.armor = v === 'true'; save(); });
       else n = inp(obj[k], v => { obj[k] = v; save(); });
       g.appendChild(field(PARAM_LABEL[k] || k, n));
