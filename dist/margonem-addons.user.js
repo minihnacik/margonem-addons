@@ -1146,8 +1146,9 @@ try {
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          effects: w.buffs || {}, armorBroken: false, combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
-      const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
+          effects: w.buffs || {}, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+      const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
+      if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
     },
     skills() { return readSkills(); },                                                   // → [{ id, name, icon, lvl, max }] – umiejętności postaci (Engine, a w razie braku okno umiejętności)
@@ -1258,6 +1259,19 @@ try {
     snaps[name] = o; return Object.keys(o).length + ' pól zapisano jako ' + name;
   }
   function battleDiff(a, b) { const x = snaps[a], y = snaps[b]; if (!x || !y) return 'brak snapów'; const out = {}; new Set([...Object.keys(x), ...Object.keys(y)]).forEach(k => { if (x[k] !== y[k]) out[k] = [x[k], y[k]]; }); return JSON.stringify(out, null, 1); }
+  // ciągły podgląd zmian: SpellTrigger.battleWatch() → wykonaj ruch → SpellTrigger.battleWatch(false) → copy(SpellTrigger.battleWatchLog())
+  let watchT = null, watchLog = [], watchPrev = null; const NOISE = /^battle\.(warriorsList|warriors)\.|xPos|tmpHpp|frame|Frame|sequence|poolTime|\.y$|cursor|zoom|time/i;
+  function battleWatch(on) {
+    if (on === false) { clearInterval(watchT); watchT = null; return 'zatrzymano, wpisów: ' + watchLog.length; }
+    if (watchT) return 'już działa'; watchLog = []; watchPrev = null; const t0 = Date.now();
+    watchT = setInterval(() => { const b = get(E(), 'battle'); if (!b) return; const cur = flat(b, 'battle.', {}, 0), hid = String(get(E(), 'hero.d.id'));
+      Object.keys(b.warriorsList || {}).forEach(k => { const w = b.warriorsList[k]; const o = flat(w, 'w' + k + '.', {}, 0); Object.keys(o).forEach(x => { if (!/^w[^.]+\.(\$|ctx|sprite|icon)/.test(x)) cur[x] = o[x]; }); });
+      cur['dom.ctrl'] = (document.querySelector('.battle-controller, .battle-controller-wrapper') || {}).className || '';
+      if (watchPrev) Object.keys(cur).forEach(k => { if (watchPrev[k] !== cur[k] && !NOISE.test(k) && watchLog.length < 400) watchLog.push(((Date.now() - t0) / 1000).toFixed(1) + 's ' + k + ': ' + watchPrev[k] + ' → ' + cur[k]); });
+      watchPrev = cur; }, 150);
+    return 'podgląd włączony – wykonaj ruch w walce, potem SpellTrigger.battleWatch(false)';
+  }
+  const battleWatchLog = () => watchLog.join('\n');
   function warriorDump() {                                                                // wartości kluczowych pól każdego walczącego + metody pomocnicze walki
     const e = E(), b = e && e.battle; if (!b) return 'brak Engine.battle'; const sh = v => { try { const s = JSON.stringify(v); return s && s.length > 300 ? s.slice(0, 300) + '…' : s; } catch (err) { return '[cykl]'; } };
     const out = { battle: { myteam: b.myteam, isAuto: b.isAuto, selectedWarriorID: b.selectedWarriorID, heroMana: b.heroMana, heroEnergy: b.heroEnergy, w_amount: b.w_amount, takenQueue: sh(b.takenQueue), show: b.show, endBattle: b.endBattle }, warriors: [] };
@@ -1413,7 +1427,7 @@ try {
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, warriorDump, learn, learned, step };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
