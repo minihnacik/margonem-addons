@@ -289,7 +289,7 @@
 .st-tg span:before{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#bbb;transition:.15s}.st-tg input:checked+span{background:#1c7a45;border-color:#3c9}.st-tg input:checked+span:before{transform:translateX(20px);background:#fff}
 .st-btn{background:#16161d;color:#e8e8ee;border:1px solid #3a3a46;border-radius:14px;padding:6px 12px;cursor:pointer;font:12px sans-serif}.st-btn:hover{border-color:#5a8}.st-red{background:#8c1d2a;border-color:#c33;font-weight:bold}
 .st-card{display:flex;gap:8px;align-items:center;background:#15151c;border:1px solid #3a3a46;border-radius:8px;padding:5px}.st-card .t{flex:1;min-width:0;line-height:1.35}.st-card .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-icon{width:30px;height:30px;border-radius:5px;background:#2a2a34;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-weight:bold;flex:none}.st-dot{width:14px;height:14px;border-radius:50%;background:#555;border:2px solid #333;cursor:pointer;flex:none}.st-dot.on{background:#2c5;box-shadow:0 0 6px #2c5}
+.st-icon{width:30px;height:30px;border-radius:5px;background:#2a2a34;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-weight:bold;flex:none}.st-dot{width:14px;height:14px;min-width:14px;padding:0;border-radius:50%;background:#555;border:2px solid #333;cursor:pointer;flex:none}.st-dot.on{background:#2c5;box-shadow:0 0 6px #2c5}
 .st-cols{display:flex;flex-direction:column;gap:2px;flex:none}.st-opt{opacity:.55;font-size:10px;margin-top:2px}`;
   let styled = false, widget = null, wRefs = null, editor = null, settingsRender = null, settingsRoot = null, dragFn = null;
   const dragOf = (node, handle, end) => (dragFn || (() => {}))(node, handle, end);
@@ -361,7 +361,7 @@
     op.addEventListener('input', () => { store.opacity = +op.value; opl.textContent = 'Widoczność tła okna (' + store.opacity + '%)'; setAlpha(); save(); });
     const d = el('div'); d.append(opl, op); b.appendChild(d);
     const r1 = el('div'); r1.className = 'st-row'; r1.append(el('span', 'Pokaż w walce', null, 'flex:1'), toggle(store.showInBattle, v => { store.showInBattle = v; save(); })); b.appendChild(r1);
-    const r2 = el('div'); r2.className = 'st-row'; r2.append(el('span', 'Okno dodatku', null, 'flex:1'), toggle(store.widgetOpen, v => { store.widgetOpen = v; save(); updateWidget(); })); b.appendChild(r2);
+    const r2 = el('div'); r2.className = 'st-row'; r2.append(el('span', 'Okno dodatku', null, 'flex:1'), toggle(store.widgetOpen, v => { store.widgetOpen = v; store.hideNow = false; save(); updateWidget(); })); b.appendChild(r2);
     const md = [['keep', 'bez zmian'], ['on', 'Włącz'], ['off', 'Wyłącz']], pr = el('div'); pr.className = 'st-grid';
     pr.append(field('Przed walką PvP', sel(md, store.pvp, v => { store.pvp = v; save(); })), field('Przed walką PvE', sel(md, store.pve, v => { store.pve = v; save(); }))); b.appendChild(pr);
     b.appendChild(el('div', 'Zestawy ruchów', null, 'text-align:center;font-weight:bold;margin-top:4px'));
@@ -385,8 +385,8 @@
   }
   function buildWidget() {                                                               // małe okno „Spell Trigger” widoczne w walce
     const w = win('Spell Trigger', 'right:14px;top:70px;width:230px'); widget = w; wRefs = {};
-    const dot = el('div', null, () => { store.active = !store.active; save(); updateWidget(); }); dot.className = 'st-dot'; dot.title = 'Aktywny / nieaktywny'; w.h.insertBefore(dot, w.t);
-    const mn = el('button', '⤡', () => { store.minimized = !store.minimized; save(); updateWidget(); }); mn.className = 'st-ic'; const cl = el('button', '✕', () => { store.widgetOpen = false; save(); updateWidget(); settingsRender && settingsRender(); }); cl.className = 'st-ic';
+    const dot = el('button', null, () => { store.active = !store.active; save(); updateWidget(); }); dot.type = 'button'; dot.className = 'st-dot'; dot.title = 'Aktywny / nieaktywny'; w.h.insertBefore(dot, w.t);
+    const mn = el('button', '⤡', () => { store.minimized = !store.minimized; save(); updateWidget(); }); mn.className = 'st-ic'; const cl = el('button', '✕', () => { store.widgetOpen = false; store.hideNow = true; save(); updateWidget(); settingsRender && settingsRender(); }); cl.className = 'st-ic';
     w.h.append(mn, cl);
     wRefs.dot = dot; wRefs.sel = el('div'); wRefs.rep = el('div'); wRefs.q = el('div', '', null, 'text-align:center;font-weight:bold;font-size:11px');
     w.body.append(wRefs.sel, wRefs.rep, wRefs.q);
@@ -395,7 +395,7 @@
   }
   function updateWidget() {
     if (!widget) return;
-    const vis = store.widgetOpen || (store.showInBattle && adapter.inBattle());
+    const vis = !store.hideNow && (store.widgetOpen || (store.showInBattle && adapter.inBattle()));
     widget.w.style.display = vis ? 'block' : 'none'; widget.body.style.display = store.minimized ? 'none' : 'flex';
     wRefs.dot.className = 'st-dot' + (store.active ? ' on' : '');
     if (store.minimized || !vis) return;
@@ -421,7 +421,7 @@
     setInterval(() => { if (Date.now() - (skillCache.tried || 0) > (skillCache.list.length ? 15000 : 3000)) { skillCache.tried = Date.now(); try { readSkills(true); } catch (err) {} }
       try {
         const inb = adapter.inBattle();
-        if (inb && !wasIn) { const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
+        if (inb && !wasIn) { store.hideNow = false; const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
         wasIn = inb; updateWidget(); step();
       } catch (err) { console.warn('[ST]', err); }
     }, 300);

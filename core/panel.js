@@ -27,7 +27,7 @@
     let sx, sy, ox, oy, down = false, moved = false;
     handle.style.touchAction = 'none';
     handle.addEventListener('pointerdown', ev => {
-      if (ev.target.tagName === 'BUTTON') return;
+      if (ev.target.closest && ev.target.closest('button,input,select,textarea,label,a')) return;
       down = true; moved = false; sx = ev.clientX; sy = ev.clientY; const r = node.getBoundingClientRect(); ox = r.left; oy = r.top;
       try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
       ev.preventDefault();
