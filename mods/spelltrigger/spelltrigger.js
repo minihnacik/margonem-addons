@@ -104,16 +104,18 @@
   const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const first = (o, paths) => { for (const p of paths) { const v = get(o, p); if (v !== undefined && v !== null) return v; } return undefined; };
   const adapter = {
-    cfg: { warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
-    inBattle() { const e = E(); return !!(e && e.battle && (e.battle.show || e.battle.isBattle || first(e, ['battle.warriorsList']))); },
-    read() {                                                                             // → { allies, enemies, me, turn, myTurn }  (NIEZWERYFIKOWANE)
-      const e = E(); const list = first(e, this.cfg.warriors) || {};
-      const arr = Object.values(list).map(w => { const d = w.d || w; return {
-        id: d.id, name: d.name, ally: d.team === 1 || d.team === 'ally' || d.friend === true, prof: (d.prof || '').toString().toLowerCase(), lvl: d.lvl || 0,
-        hp: d.hpp !== undefined ? d.hpp : (d.maxhp ? 100 * d.hp / d.maxhp : 100), mana: d.manap, energy: d.energyp, effects: d.buffs || d.effects || {}, armorBroken: !!d.armorBroken, combo: d.combo || 0,
-        disabled: !!(d.stun || d.glare || d.distract), preparing: d.preparing || null, alive: d.hp === undefined || d.hp > 0, _raw: w }; });
-      const me = arr.find(w => String(w.id) === String(get(e, 'hero.d.id'))) || null;
-      return { allies: arr.filter(w => w.ally), enemies: arr.filter(w => !w.ally), me, myTurn: !!first(e, ['battle.myTurn', 'battle.isMyTurn']), turn: first(e, ['battle.turn', 'battle.round']) };
+    cfg: { turnFn: null, warriors: ['battle.warriorsList', 'battle.warriors'], castCmd: 'fight&a=spell&s={skill}&id={target}' },      // ścieżki/komendy ustawiane po kalibracji (zapis w localStorage przez moduł)
+    inBattle() { const b = get(E(), 'battle'); return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); },
+    read() {                                                                             // → { allies, enemies, me, turn, myTurn }  (pola potwierdzone zrzutem; format buffs i znacznik tury – do kalibracji)
+      const e = E(), b = e.battle, list = b.warriorsList || {}, myteam = b.myteam;
+      const pct = (v, m) => (v == null || !m ? undefined : Math.round(100 * v / m));
+      const arr = Object.keys(list).map(k => { const w = list[k], d = w.d || w; let hpp; try { hpp = typeof w.getHpp === 'function' ? w.getHpp() : undefined; } catch (err) {}
+        if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
+        return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
+          hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
+          effects: w.buffs || {}, armorBroken: false, combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+      const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
+      return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
     },
     skills() { return readSkills(); },                                                   // → [{ id, name, icon, lvl, max }] – umiejętności postaci (Engine, a w razie braku okno umiejętności)
     can() { return true; },
@@ -211,6 +213,25 @@
     out.skillsSample = e && e.skills ? { keys: keys(e.skills), sample: short(e.skills.getSkillList ? e.skills.getSkillList() : e.skills) } : null;
     out.globals = ['_g', 'g', 'getBattle', 'fight'].map(k => k + ':' + typeof window[k]);
     console.log('[ST probe]', out); return JSON.stringify(out, null, 1);
+  }
+  // ---- kalibracja walki: porównanie stanu w mojej turze i poza nią, zrzut walczących ----
+  const snaps = {};
+  const flat = (o, pre, out, depth) => { if (!o || depth > 2) return out; Object.keys(o).forEach(k => { let v; try { v = o[k]; } catch (err) { return; } const t = typeof v;
+    if (t === 'function' || v === undefined || (v && (v.nodeType || v === window))) return; if (v === null || t !== 'object') out[pre + k] = String(v).slice(0, 80); else if (Array.isArray(v)) out[pre + k] = 'arr(' + v.length + ')' + JSON.stringify(v).slice(0, 80); else if (depth < 2 && Object.keys(v).length < 40) flat(v, pre + k + '.', out, depth + 1); }); return out; };
+  function battleSnap(name) {                                                             // np. SpellTrigger.battleSnap('moja') w mojej turze i battleSnap('cudza') poza nią
+    const b = get(E(), 'battle'); if (!b) return 'brak Engine.battle'; const hid = String(get(E(), 'hero.d.id')), w = b.warriorsList && (b.warriorsList[hid] || Object.values(b.warriorsList).find(x => String(x.originalId) === hid));
+    const o = flat(b, 'battle.', {}, 0); if (w) Object.assign(o, flat(w, 'hero.', {}, 0));
+    try { o['battle.$class'] = (b.$ && b.$[0] && b.$[0].className) || ''; o['dom.controller'] = (document.querySelector('.battle-controller') || {}).className || ''; } catch (err) {}
+    snaps[name] = o; return Object.keys(o).length + ' pól zapisano jako ' + name;
+  }
+  function battleDiff(a, b) { const x = snaps[a], y = snaps[b]; if (!x || !y) return 'brak snapów'; const out = {}; new Set([...Object.keys(x), ...Object.keys(y)]).forEach(k => { if (x[k] !== y[k]) out[k] = [x[k], y[k]]; }); return JSON.stringify(out, null, 1); }
+  function warriorDump() {                                                                // wartości kluczowych pól każdego walczącego + metody pomocnicze walki
+    const e = E(), b = e && e.battle; if (!b) return 'brak Engine.battle'; const sh = v => { try { const s = JSON.stringify(v); return s && s.length > 300 ? s.slice(0, 300) + '…' : s; } catch (err) { return '[cykl]'; } };
+    const out = { battle: { myteam: b.myteam, isAuto: b.isAuto, selectedWarriorID: b.selectedWarriorID, heroMana: b.heroMana, heroEnergy: b.heroEnergy, w_amount: b.w_amount, takenQueue: sh(b.takenQueue), show: b.show, endBattle: b.endBattle }, warriors: [] };
+    ['getTeamIDs', 'getAlive', 'getAllBattleSkill', 'getFlist1', 'getFlist2', 'isAutoFightActive', 'getComboPoints', 'canAutoFight'].forEach(f => { try { out.battle[f + '()'] = typeof b[f] === 'function' ? sh(b[f]()) : 'brak'; } catch (err) { out.battle[f + '()'] = 'błąd ' + err.message; } });
+    Object.keys(b.warriorsList || {}).forEach(k => { const w = b.warriorsList[k], r = { key: k }; ['id', 'originalId', 'name', 'lvl', 'prof', 'npc', 'team', 'hp', 'mana', 'mana0', 'energy', 'energy0', 'act', 'focus', 'poolTime', 'fast', 'ac', 'sideLeft', 'tmpHpp', 'xPos', 'y'].forEach(f => { r[f] = sh(w[f]); });
+      ['getHp', 'getHpMax', 'getHpp', 'isHero', 'hasZeroHpp'].forEach(f => { try { r[f] = sh(w[f]()); } catch (err) { r[f] = 'błąd'; } }); r.buffs = sh(w.buffs); out.warriors.push(r); });
+    const s = JSON.stringify(out, null, 1); console.log('[ST warriorDump]', out); return s;
   }
   let learning = null;
   function learn(on) {                                                                    // podsłuch komend wysyłanych do serwera (np. przy ruchu w walce)
@@ -330,7 +351,7 @@
     const cal = el('details', null, null, 'border-top:1px solid #fff2;padding-top:4px'); cal.appendChild(el('summary', 'Kalibracja (diagnostyka walki)', null, 'cursor:pointer;opacity:.7'));
     const cb = el('div', null, null, 'display:flex;flex-direction:column;gap:5px;margin-top:5px');
     cb.append(el('div', 'W trakcie walki: „Zrzut walki” (wynik w schowku i konsoli F12) – wklej autorowi. „Podsłuch” zapisuje komendy wysyłane przy ręcznym ruchu.', null, 'opacity:.6;font-size:11px'));
-    [['Zrzut umiejętności', () => { const r = skillsProbe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut umiejętności w konsoli i schowku'); }], ['Zrzut walki', () => { const r = probe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut w konsoli i schowku'); }], ['Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))], ['Pokaż komendy', () => log(JSON.stringify(learned()))]].forEach(([t, f]) => { const x = el('button', t, f); x.className = 'st-btn'; cb.appendChild(x); });
+    [['Zrzut umiejętności', () => { const r = skillsProbe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut umiejętności w konsoli i schowku'); }], ['Zrzut walczących', () => { const r = warriorDump(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut walczących w schowku'); }], ['Zrzut walki', () => { const r = probe(); try { navigator.clipboard.writeText(r); } catch (err) {} log('zrzut w konsoli i schowku'); }], ['Podsłuch ON/OFF', () => log(learning ? learn(false) : learn(true))], ['Pokaż komendy', () => log(JSON.stringify(learned()))]].forEach(([t, f]) => { const x = el('button', t, f); x.className = 'st-btn'; cb.appendChild(x); });
     logEl = el('pre', '', null, 'margin:0;white-space:pre-wrap;opacity:.7;font:10px monospace'); cb.appendChild(logEl); cal.appendChild(cb); b.appendChild(cal);
   }
   function buildWidget() {                                                               // małe okno „Spell Trigger” widoczne w walce
@@ -359,7 +380,7 @@
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, learn, learned, step };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, warriorDump, learn, learned, step };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
