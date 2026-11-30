@@ -254,7 +254,10 @@
   const durCache = {};
   function skillDur(id) {                                                                 // „na 8 tur” z opisu umiejętności w grze (0 = brak informacji)
     id = String(id); if (durCache[id] !== undefined) return durCache[id];
-    let d = 0; try { const sk = (readSkills() || []).find(x => String(x.id) === id); const t = sk && String(sk.desc || '').replace(/<[^>]*>/g, ' '); const m = t && /(\d+)\s*(?:tur\b|tury\b|turę|turach)/i.exec(t); if (m) d = +m[1]; if (sk && sk.desc) durCache[id] = d; } catch (err) {}
+    let d = 0; try { const sk = (readSkills() || []).find(x => String(x.id) === id); if (sk) {
+      const st = sk.stats, arr = Array.isArray(st) ? st : st ? Object.keys(st).map(k => st[k]) : [], row = String(arr[Math.max(0, Math.min(arr.length - 1, (+sk.lvl || 1) - 1))] || arr[0] || '');   // statystyki: „allslow_per=14@8;mana=…” → @8 = 8 tur
+      const m = /[a-z_0-9]+=[^;@]*@(\d+)/i.exec(row); if (m) d = +m[1]; else { const t = String(sk.desc || '').replace(/<[^>]*>/g, ' '), mm = /(\d+)\s*(?:tur\b|tury\b|turę|turach)/i.exec(t); if (mm) d = +mm[1]; }
+      if (arr.length || sk.desc) durCache[id] = d; } } catch (err) {}
     return d;
   }
   const hlog = (st, txt) => { hist.push('[' + new Date().toLocaleTimeString() + '] tura ' + mem.turn + ' | kolejność tur (G=gracz, W=wróg): ' + adapter.seq + ' | tury wrogów: ' + st.enemies.map(w => (w.name || w.id) + '=' + w.turns).join(', ') + ' | ' + txt); if (hist.length > 80) hist.shift(); };
