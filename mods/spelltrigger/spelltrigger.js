@@ -137,9 +137,6 @@
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
           turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
-      arr.forEach(w => { if (w.ally) return; const id = String(w.id), bit = !!(w.effects && w.effects.slow > 0);   // spowolnienie: krytyk (1 tura) myli się ze Szadzią → bierzemy stan z granicy tury wroga + własny rzut w tym oknie
-        if (adapter.slowBase[id] === undefined || adapter.pend[id]) { adapter.slowBase[id] = bit; adapter.slowOwn[id] = false; delete adapter.pend[id]; }
-        w.slowRaw = bit; const eff = !!(adapter.slowBase[id] || adapter.slowOwn[id]); if (w.effects) { if (eff) w.effects.slow = w.effects.slow > 0 ? w.effects.slow : 1; else delete w.effects.slow; } });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -254,6 +251,12 @@
   }
   let tries = 0, castDone = false, castAt = 0, rearmAt = 0;
   const hist = [];                                                                         // rejestr decyzji (ST.history()) – działa w tle, bez zatrzymywania dodatku
+  const durCache = {};
+  function skillDur(id) {                                                                 // „na 8 tur” z opisu umiejętności w grze (0 = brak informacji)
+    id = String(id); if (durCache[id] !== undefined) return durCache[id];
+    let d = 0; try { const sk = (readSkills() || []).find(x => String(x.id) === id); const t = sk && String(sk.desc || '').replace(/<[^>]*>/g, ' '); const m = t && /(\d+)\s*(?:tur\b|tury\b|turę|turach)/i.exec(t); if (m) d = +m[1]; if (sk && sk.desc) durCache[id] = d; } catch (err) {}
+    return d;
+  }
   const hlog = (st, txt) => { hist.push('[' + new Date().toLocaleTimeString() + '] tura ' + mem.turn + ' | kolejność tur (G=gracz, W=wróg): ' + adapter.seq + ' | tury wrogów: ' + st.enemies.map(w => (w.name || w.id) + '=' + w.turns).join(', ') + ' | ' + txt); if (hist.length > 80) hist.shift(); };
   function whyNot(set, st) {                                                              // lista powodów, dla których żaden ruch z zestawu nie wszedł
     const out = []; (set.moves || []).forEach((mv, i) => {
@@ -283,10 +286,10 @@
     if (lastTurn !== 'mine') { lastTurn = 'mine'; tries = 0; mem.turn = (mem.turn || 0) + 1; }
     if (tries >= 6) return; tries++;                                                      // powtórki przez ~2 s: energia/cooldowny mogą odświeżyć się chwilę po pojawieniu się strzałki
     const can = (s, t) => adapter.can(s, t);
-    store.sets.forEach(x => (x.moves || []).forEach(m => { if (m.cond && m.cond.turns) delete m.cond.turns; }));            // pole „czas trwania” usunięte – efekt rozpoznajemy po statusie w grze
+    store.sets.forEach(x => (x.moves || []).forEach(m => { if (m.cond && (m.cond.type === 'no_effect' || m.cond.type === 'effect')) { const d = skillDur(m.skill); if (d > 0) m.cond.turns = d; else delete m.cond.turns; } }));   // czas trwania efektu = z opisu umiejętności („na N tur”), liczony w turach wroga
     const prevMarks = JSON.parse(JSON.stringify(mem.mark || {}));                          // znaczniki sprzed decyzji (do rejestru)
     let mv = nextFromQueue(store.queue, st, can, store.repeat), set = store.sets.find(s => s.id === store.selected);
-    if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) { recordUse(mem, mv.idx); markCast(mem, mv.idx, set.moves[mv.idx], st); const cc = set.moves[mv.idx].cond || {}; if (cc.type === 'no_effect' && cc.effect === 'slow') pool(st, cc.group || 'enemy').forEach(w => { adapter.slowOwn[String(w.id)] = true; }); } } }
+    if (!mv) { if (set) { const snap = JSON.stringify([mem.used, mem.last]); mv = chooseFromSet(set, st, mem, can); if (mv && mv.yield) { castDone = true; log('przerwij atak – ruch gracza'); return; } if (mv) { recordUse(mem, mv.idx); markCast(mem, mv.idx, set.moves[mv.idx], st); } } }
     if (!mv) { if (tries === 6) hlog(st, 'BRAK RUCHU – ' + (set ? whyNot(set, st).join('; ') : 'nie wybrano zestawu')); if (tries === 6) log(set ? 'brak ruchu – ' + whyNot(set, st).join('; ') : 'brak ruchu – nie wybrano zestawu'); return; }
     hlog(st, 'RUCH ' + mv.skill + ' → ' + (mv.target.name || mv.target.id) + (set && set.moves[mv.idx] ? ' | ' + condText(set.moves[mv.idx].cond, st, mv.idx, prevMarks[mv.idx]) : '') + (set && set.moves[mv.idx] && set.moves[mv.idx].cond && set.moves[mv.idx].cond.turns ? ' | znaczniki (poprzedni rzut, tury wroga): ' + JSON.stringify(prevMarks[mv.idx] || 'brak – pierwszy rzut') : ''));
     log('ruch:', mv.skill, '→', mv.target.name || mv.target.id, '|', condText((set && set.moves[mv.idx] ? set.moves[mv.idx].cond : null), st));
@@ -507,7 +510,7 @@
     wRefs.q.textContent = 'Planowane ruchy: ' + (store.queue.length ? store.queue.map(q => q.skill).join(', ') : 'brak');
   }
 
-  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, history: () => hist.join('\n'), buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
+  const ST = window.SpellTrigger = { logic: Logic, adapter, store, probe, skillsProbe, readSkills, battleSnap, battleDiff, battleWatch, battleWatchLog, warriorDump, learn, learned, step, why, history: () => hist.join('\n'), skillDur, buffNames, decodeBuffs, dataTap, dataTapLog, render: () => settingsRender && settingsRender(), mem: () => mem };
   const start = (a) => {
     api = a; dragFn = a.drag;
     const saved = api.storage.get('state', null);
