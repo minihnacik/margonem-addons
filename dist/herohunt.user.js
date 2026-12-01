@@ -467,9 +467,6 @@
     const lvl = e.hero.d.lvl, plans = [];
     plans.push(planFrom('Z obecnego miejsca', e.map.d.id, [e.hero.d.x, e.hero.d.y], 0, h, lvl, heroName));
     if (db.routes[heroName]) plans.push(planFrom('Trasa własna / rojv.pl', e.map.d.id, [e.hero.d.x, e.hero.d.y], 0, h, lvl, heroName, db.routes[heroName]));
-    const ob = CFG.OUTWARD_BIAS; CFG.OUTWARD_BIAS = 0;               // wariant bez preferencji kierunku (czysto najkrótszy wg modelu)
-    try { const v = planFrom('Z obecnego miejsca, bez preferencji kierunku', e.map.d.id, [e.hero.d.x, e.hero.d.y], 0, h, lvl, heroName), sig = p => p.order.map(o => o.map + (o.grp || '')).join('>');
-      if (sig(v) !== sig(plans[0])) plans.push(v); } finally { CFG.OUTWARD_BIAS = ob; }
     const resp = new Set(h.maps.map(String)), base = plans.filter(p => p.order.length).reduce((m, p) => Math.min(m, p.total), Infinity);
     const tps = []; readItems().filter(t => t.wait === 0).forEach(t => { if (!tps.some(x => x.map === t.map)) tps.push(t); });
     const onResp = tps.filter(t => resp.has(String(t.map)));
@@ -742,20 +739,20 @@
     const e = E(), h = db.heroes[active.hero], p = planFrom('', e.map.d.id, [e.hero.d.x, e.hero.d.y], 0, h, e.hero.d.lvl, active.hero, active.forced);
     active.steps = p.steps; active.visited = {};
   }
-  function setAuto(on) { if (on && active) replan(); auto.on = on; auto.target = null; if (goBtn) goBtn.textContent = (on ? '■ Stop' : '▶ Idź') + ' (' + CFG.KEY_GO.toUpperCase() + ')'; }
+  function setAuto(on, why) { if (!on && auto.on && why) auto.lastStop = { why, at: Date.now(), map: String(E().map.d.id), pos: [E().hero.d.x, E().hero.d.y] }; if (on) auto.lastStop = null; if (on && active) replan(); auto.on = on; auto.target = null; if (goBtn) goBtn.textContent = (on ? '■ Stop' : '▶ Idź') + ' (' + CFG.KEY_GO.toUpperCase() + ')'; }
   function updateNext() {
     nextEl.style.whiteSpace = 'pre-line';
     if (!active) { nextEl.textContent = ''; return; }
     const e0 = E(), cm0 = String(e0.map.d.id), hp0 = [e0.hero.d.x, e0.hero.d.y], now0 = Date.now();
     if (auto.enterMap !== cm0) { auto.enterMap = cm0; auto.enterAt = now0; auto.enterPos = hp0; auto.moved = false; auto.nudged = 0; auto.target = null; auto.hold = 0; auto.gateSince = 0; auto.gateFail = 0; auto.offSince = 0; active.entries = active.entries || {}; active.entries[cm0] = (active.entries[cm0] || 0) + 1; }
     else if (hp0[0] !== auto.enterPos[0] || hp0[1] !== auto.enterPos[1]) auto.moved = true;
-    const pl = nextPlan(); nextEl.textContent = (auto.on ? '[AUTO] ' : '') + pl.txt;
-    if (pl.kind === 'found' || pl.kind === 'end') { if (auto.on) setAuto(false); return; }
+    const pl = nextPlan(); nextEl.textContent = (auto.on ? '[AUTO] ' : '') + pl.txt + (!auto.on && auto.lastStop && now0 - auto.lastStop.at < 120000 ? '\n⚠ Marsz zatrzymany: ' + auto.lastStop.why : '');
+    if (pl.kind === 'found' || pl.kind === 'end') { if (auto.on) setAuto(false, pl.kind === 'found' ? 'heros znaleziony' : 'koniec trasy'); return; }
     if (pl.kind === 'off') {                                  // chwilowy brak danych (np. ładowanie mapy) – nie wyłączaj marszu od razu
       if (auto.on) {
         if (!auto.offSince) auto.offSince = now0;
         if (now0 - auto.offSince > 1500 && auto.replanned !== cm0) { auto.replanned = cm0; replan(); auto.offSince = now0; return; }   // brak drogi do następnego przystanku: przelicz trasę od miejsca, w którym stoimy (np. nowo poznane kolizje)
-        if (now0 - auto.offSince > 8000) setAuto(false);
+        if (now0 - auto.offSince > 8000) setAuto(false, 'brak drogi do następnego przystanku przez ponad 8 s (' + (pl.txt || '').split('\n')[0] + ')');
       }
       return;
     }
@@ -781,7 +778,7 @@
     const changed = !auto.target || auto.target[0] !== pl.target[0] || auto.target[1] !== pl.target[1];
     if (!changed && now - auto.movedAt > 1500 && now - auto.issued > 1500 && ++auto.stuck >= 3 && pl.kind === 'gate') {
       auto.stuck = 0; auto.target = null; auto.hold = now + 500;                // ponów próbę (mapa mogła się wolno ładować)
-      if (++auto.gateFail >= 5) { nextEl.textContent += '\nNie mogę dojść do przejścia – marsz zatrzymany.'; setAuto(false); }
+      if (++auto.gateFail >= 5) { setAuto(false, 'nie mogę dojść do przejścia (5 prób)'); }
       return;
     }
     if (!changed && now - auto.movedAt > 1500 && now - auto.issued > 1500 && auto.stuck >= 3 && pl.kind === 'stop') {
@@ -790,7 +787,7 @@
       auto.stuck = 0; auto.target = null; return;
     }
     if (changed || (now - auto.movedAt > 1500 && now - auto.issued > 1500)) {
-      if (!moveTo(pl.target[0], pl.target[1])) { nextEl.textContent += '\nBrak API ruchu – wpisz HHX.moveApi() i wklej wynik.'; setAuto(false); return; }
+      if (!moveTo(pl.target[0], pl.target[1])) { setAuto(false, 'brak API ruchu – wpisz HHX.moveApi() i wklej wynik'); return; }
       auto.target = pl.target; auto.issued = now;
     }
   }
@@ -826,6 +823,7 @@
 
   // ---------- API do konsoli ----------
   window.HHX = {
+    why: () => { const e = E(), pl = nextPlan(); return { auto: Object.assign({}, auto, { lastPos: auto.lastPos && auto.lastPos.slice() }), mapa: String(e.map.d.id), poz: [e.hero.d.x, e.hero.d.y], plan: { kind: pl.kind, txt: pl.txt, target: pl.target, allIn: pl.allIn }, aktywny: active && { hero: active.hero, krokow: (active.steps || []).length }, teraz: Date.now() }; },
     db: () => db,
     export: () => JSON.stringify(db),
     teleports: readItems,

@@ -18,7 +18,7 @@ Węzły = mapy (lub `mapa@obszar`, gdy mapa ma kilka obszarów). Dijkstra z kopc
 2. Macierze: `S` (start → przystanek), `D` (przystanek → przystanek) z Dijkstry z każdego przystanku (+ `legc` – poprawka na wejście w zasięg zamiast na sam resp).
 3. Otwarty ATSP po wszystkich przystankach wszystkich map: Held–Karp dla N ≤ 12, powyżej or-opt z restartami (budżet ~0,9 s, `SOLVE_MS`). `OUTWARD_BIAS` karze cofanie w stronę startu.
 4. Symulacja trasy → kolejność, mapy pośrednie (`via`), ścieżka, czasy.
-5. Warianty: „z obecnego miejsca”, „bez preferencji kierunku”, teleporty z torby (na mapy z respami zawsze; na inne – tylko gdy szybciej), trasa własna (`db.routes`, np. rojv dla Złodzieja).
+5. Warianty: „z obecnego miejsca”, teleporty z torby (na mapy z respami zawsze; na inne – tylko gdy szybciej), trasa własna (`db.routes`, np. rojv dla Złodzieja).
 
 ## Wykonanie trasy (`nextPlan` / `updateNext`)
 Pętla co `TICK_MS` (400 ms): znajdź pierwszy niesprawdzony przystanek → idź do niego albo do przejścia prowadzącego do następnej mapy (`nextHop`). Respy w zasięgu (dowolna mapa) są oznaczane po ruchu + 600 ms (lub 1,5 s po wejściu). Pola przejść są blokowane w BFS i nigdy nie są celem marszu. Obsługa: stuck, szerokie wejścia, wejście na mapę (odczekanie), przejściowe „off” do 8 s, **auto‑przeliczenie** trasy po 1,5 s braku drogi, **licznik wejść na mapę** (po 3 wejściach bez postępu idzie „na ślepo” – drogę wyznacza gra), żywe kolizje mają pierwszeństwo przed nauczonymi obszarami.
