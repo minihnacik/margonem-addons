@@ -77,4 +77,20 @@ ok(L.pickTarget({ type: 'priority' }, 'self', stS) === lowMe, 'cel: gracz');
   ok(c(['151759=100.00;-270804=99.80;tspell=Porażenie;skillId=70', '151759=100.00;-270804=99.49;+crit;+critslow_per=10;+dmgl=15105']) === 0, 'log: ruch gracza (tspell + obrażenia) nie liczy się jako tura wroga');
   ok(c(['151759=100.00;-270804=96.66;+dmgl=6650', '-270804=94.36;0;light=9825', '0;0;txt=Test - elita III M - utrata tury']) === 1, 'log: DOT bez akcji; „utrata tury” = 1 tura');
   ok(c(['-270804=90.00;151759=99.00;tspell=Cios;skillId=9', '-270804=90.00;151759=98.00;+dmgl=100', '-270804=90.00;151759=97.00;+dmgl=100']) === 2, 'log: dwie akcje wroga w jednym pakiecie (czar + zwykły atak)'); }
+// Szadź stackuje się do 2 źródeł (2 magów): „Min. efektów” = ile efektów ma być na wrogu, rozróżniamy które jest MOJE
+{ const mk = min => ({ moves: [{ skill: '123', cooldown: 0, limit: 0, cond: { type: 'no_effect', group: 'enemy', effect: 'slow', min, turns: 8 }, group: 'enemy', method: { type: 'priority' } }] });
+  const go = (S, en) => !!L.chooseFromSet(S, { me, allies: [me], enemies: [en] }, L.newMem());
+  const mine = { skill: '123', caster: String(me.id), at: 0 }, other = { skill: '123', caster: '77', at: 0 };
+  const E = (turns, src) => W({ id: 50, turns, effects: { slow: 1 }, src });
+  ok(!go(mk(1), E(3, [mine])), 'min 1: moja Szadź trwa – nie rzuca');
+  ok(!go(mk(2), E(3, [mine])), 'min 2: moja Szadź trwa, drugiego maga brak – nie rzuca drugi raz (nie da się dołożyć własnej)');
+  ok(go(mk(2), E(3, [other])), 'min 2: jest tylko cudza Szadź – rzuca (moja jej nie ma)');
+  ok(!go(mk(1), E(3, [other])), 'min 1: cudza Szadź wystarcza');
+  ok(!go(mk(2), E(3, [mine, other])), 'min 2: dwie Szadzie (moja + cudza) – nie rzuca');
+  ok(go(mk(2), E(9, [mine, other])), 'min 2: obie wygasły po 8 turach wroga – rzuca');
+  ok(go(mk(2), E(9, [mine, { skill: '123', caster: '77', at: 4 }])), 'min 2: moja wygasła, cudza jeszcze trwa – rzuca moją');
+  ok(go(mk(1), W({ id: 50, turns: 3, effects: {}, src: [mine] })), 'oczyszczone ze spowolnień (brak statusu) – rzuca mimo znacznika'); }
+// log: kto rzucił Szadź (źródła efektu)
+{ const casts = []; L.parseLog(['151759=100.00;-270804=99.80;tspell=Szadź;skillId=123;allslow_per=14', '77=100.00;-270804=99.80;tspell=Szadź;skillId=123;allslow_per=14', '-270804=99.80;151759=99.54;+dmgc=5388'], { isEnemy: id => id === '-270804', onCast: c => casts.push(c) });
+  ok(casts.length === 2 && casts[0].caster === '151759' && casts[1].caster === '77' && casts[0].all && casts[0].skill === '123', 'log: źródła Szadzi – mój rzut i rzut drugiego maga rozróżnione'); }
 console.log(fail ? fail + ' BŁĘDÓW' : 'wszystko OK'); process.exit(fail ? 1 : 0);

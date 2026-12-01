@@ -79,10 +79,13 @@
   // „aktywny efekt”: cel ma status ORAZ nasz rzut jest młodszy niż N tur celu.
   function condOk(mv, i, state, mem, rnd) {
     const c = mv.cond || { type: 'none' }, dur = num(c.turns, 0);
-    if (dur > 0 && (c.type === 'no_effect' || c.type === 'effect')) {
-      const ws = pool(state, c.group || 'enemy'), min = num(c.min, 1), mk = (mem.mark && mem.mark[i]) || {};
-      const own = w => mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur, has = w => !!(w.effects && w.effects[c.effect] > 0);
-      return ws.filter(w => c.type === 'no_effect' ? (!has(w) || !own(w)) : (has(w) && own(w))).length >= min;
+    if (dur > 0 && c.type === 'no_effect') {                                   // „Min. efektów” = ile naszych efektów (od różnych graczy, np. 2 magów) ma być na wrogu; rozróżniamy, który jest MÓJ
+      const ws = pool(state, c.group || 'enemy'), min = num(c.min, 1), mk = (mem.mark && mem.mark[i]) || {}, myId = state.me ? String(state.me.id) : null, sk = String(mv.skill);
+      const act = w => (w.src || []).filter(x => String(x.skill) === sk && ((w.turns || 0) - x.at) < dur);
+      const mineLog = w => !!myId && act(w).some(x => String(x.caster) === myId), mineMark = w => mk[w.id] !== undefined && ((w.turns || 0) - mk[w.id]) < dur;   // znacznik z własnego rzutu pokrywa czas do pojawienia się linii w logu
+      const mine = w => mineLog(w) || mineMark(w), has = w => !!(w.effects && w.effects[c.effect] > 0);
+      const total = w => { const cs = {}; act(w).forEach(x => { cs[String(x.caster)] = 1; }); if (mineMark(w) && myId) cs[myId] = 1; return Object.keys(cs).length; };
+      return ws.filter(w => !has(w) || (!mine(w) && total(w) < min)).length >= 1;
     }
     return condMet(c, state, rnd);
   }
@@ -112,16 +115,20 @@
     queue.shift(); if (repeat) queue.push(q);
     return ok ? { skill: q.skill, target: t } : null;
   }
-  // Tury wrogów z logu walki (d.m): serwer rozstrzyga odpowiedzi wroga w tym samym pakiecie co ruch gracza i nie zawsze woła newTurn(wróg).
+  // Log walki (d.m): serwer rozstrzyga odpowiedzi wroga w tym samym pakiecie co ruch gracza i nie zawsze woła newTurn(wróg).
   // Akcja wroga = linia „<wróg>=hp;<cel>=hp;…” (tspell + kolejna linia o tej samej parze to jedna akcja); „txt=<nazwa> - utrata tury” = tura bez akcji.
-  function enemyActions(lines, isEnemy, idByName) {
-    const out = {}, add = id => { out[id] = (out[id] || 0) + 1; }; let prev = null;
+  // Rzut gracza/sojusznika = linia z „tspell=…;skillId=N” (allslow_per = na wszystkich wrogów) – źródło efektu, do liczenia „kto rzucił”.
+  function parseLog(lines, ctx) {
+    let prev = null;
     (lines || []).forEach(raw => { const line = String(raw), m = /^(-?\d+)=[\d.]+;(-?\d+)=[\d.]+/.exec(line);
-      if (m) { const same = prev && prev.a === m[1] && prev.b === m[2] && prev.spell; if (isEnemy(m[1]) && !same) add(m[1]); prev = { a: m[1], b: m[2], spell: /tspell=/.test(line) }; }
-      else { prev = null; const t = /txt=(.+?) - utrata tury/.exec(line); if (t) { const id = idByName && idByName(t[1]); if (id != null) add(id); } } });
-    return out;
+      if (m) { const a = m[1], b = m[2], same = prev && prev.a === a && prev.b === b && prev.spell, sp = /tspell=/.test(line), sk = /skillId=(-?\d+)/.exec(line);
+        if (sp && sk && !same && !ctx.isEnemy(a) && ctx.onCast) ctx.onCast({ caster: a, target: b, skill: sk[1], all: /\ball[a-z]*_per=/.test(line) });
+        if (ctx.isEnemy(a) && !same && ctx.onTurn) ctx.onTurn(a);
+        prev = { a, b, spell: sp }; }
+      else { prev = null; const t = /txt=(.+?) - utrata tury/.exec(line); if (t && ctx.onTurn) { const id = ctx.idByName && ctx.idByName(t[1]); if (id != null) ctx.onTurn(id); } } });
   }
-  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue, enemyActions };
+  function enemyActions(lines, isEnemy, idByName) { const out = {}; parseLog(lines, { isEnemy, idByName, onTurn: id => { out[id] = (out[id] || 0) + 1; } }); return out; }
+  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue, enemyActions, parseLog };
 
   // =============== 2. ADAPTER SILNIKA (do kalibracji) ===============
   const E = () => window.Engine;
@@ -145,7 +152,7 @@
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+          turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, src: adapter.src[String(w.id != null ? w.id : k)] || [], effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
@@ -159,12 +166,15 @@
         try { const wl = get(E(), 'battle.warriorsList') || {}, my = get(E(), 'battle.myteam'), ids = Object.keys(wl);
           const isEnemy = id => { const w = wl[id] || ids.map(k => wl[k]).find(x => x && String(x.id) === String(id)); return !!w && w.team !== my; };
           const byName = nm => { const k = ids.find(x => wl[x] && wl[x].name === nm && wl[x].team !== my); return k == null ? null : String(wl[k].id != null ? wl[k].id : k); };
-          const r = enemyActions((d && d.m) || [], isEnemy, byName); Object.keys(r).forEach(id => { adapter.turnOf[id] = (adapter.turnOf[id] || 0) + r[id]; adapter.pend[id] = true; adapter.seq = (adapter.seq + 'W'.repeat(r[id])).slice(-90); }); } catch (err) {}
+          const enemyIds = ids.filter(k => wl[k] && wl[k].team !== my).map(k => String(wl[k].id != null ? wl[k].id : k));
+          parseLog((d && d.m) || [], { isEnemy, idByName: byName,
+            onTurn: id => { adapter.turnOf[id] = (adapter.turnOf[id] || 0) + 1; adapter.pend[id] = true; adapter.seq = (adapter.seq + 'W').slice(-90); },
+            onCast: c => { (c.all ? enemyIds : isEnemy(c.target) ? [String(c.target)] : []).forEach(t => { const arr = (adapter.src[t] = (adapter.src[t] || []).filter(x => !(x.skill === c.skill && x.caster === c.caster))); arr.push({ skill: c.skill, caster: c.caster, at: adapter.turnOf[t] || 0 }); }); } }); } catch (err) {}
         return ud.apply(this, arguments); };
       const nt = b.newTurn; if (typeof nt === 'function') b.newTurn = function (id) { try { adapter.flag = true; adapter.sig.nt++; if (id != null) { const k = String(id), wl = get(E(), 'battle.warriorsList') || {}, w = wl[k]; adapter.curId = k; if (w && typeof w.isHero === 'function' && w.isHero()) adapter.seq = (adapter.seq + 'G').slice(-90); } } catch (err) {} return nt.apply(this, arguments); };   // newTurn: sygnał „nowa tura” dla gracza; tury wrogów liczy log walki (enemyActions)
     },
     cd: {}, cdTurn: {}, cdAt: 0, cdLeft(id) { const l = this.cd[String(id)]; return l > 0 ? l : 0; },     // gra wysyła pełną listę cooldownów po każdej akcji (liczone w ruchach gracza)
-    turnOf: {}, pend: {}, slowBase: {}, slowOwn: {}, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
+    turnOf: {}, src: {}, pend: {}, slowBase: {}, slowOwn: {}, seq: '', curId: null, flag: false, mtLast: null, poolLast: null, sig: { mt: 0, nt: 0, pool: 0 },
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
@@ -545,7 +555,7 @@
     setInterval(() => { if (Date.now() - (skillCache.tried || 0) > (skillCache.list.length ? 15000 : 3000)) { skillCache.tried = Date.now(); try { readSkills(true); } catch (err) {} }
       try {
         const inb = adapter.inBattle();
-        if (inb && !wasIn) { store.hideNow = false; adapter.turnOf = {}; adapter.pend = {}; adapter.slowBase = {}; adapter.slowOwn = {}; adapter.seq = ''; adapter.curId = null; const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
+        if (inb && !wasIn) { store.hideNow = false; adapter.turnOf = {}; adapter.src = {}; adapter.pend = {}; adapter.slowBase = {}; adapter.slowOwn = {}; adapter.seq = ''; adapter.curId = null; const m = adapter.battleType ? adapter.battleType() : 'pve'; const v = m === 'pvp' ? store.pvp : store.pve; if (v === 'on') store.active = true; if (v === 'off') store.active = false; mem = newMem(); lastTurn = null; save(); }
         wasIn = inb; updateWidget(); step();
       } catch (err) { console.warn('[ST]', err); }
     }, 300);
