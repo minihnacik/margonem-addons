@@ -337,6 +337,15 @@ try {
   }
   const badGw = (db.badgw = stored.badgw || {}), badSess = {};      // zamknięte wejścia: trwałe (postać dochodziła do reszty przejść) i tylko na tę sesję                                                // przejścia, do których nie da się dojść po kolizjach (zamknięte wejścia) – ustalane na żywo, omijane przez planer
   const gwKey = (mapId, g) => String(mapId) + ':' + g.x + ',' + g.y, isBad = (mapId, g) => !!(badGw[gwKey(mapId, g)] || badSess[gwKey(mapId, g)]);
+  function liveLeg(mapId, a, g) {                                  // pierwszy odcinek z miejsca, w którym stoimy: prawdziwy marsz po kolizjach na żywo (−1 = nie da się dojść, null = brak danych)
+    try { const e = E(); if (!e || String(e.map.d.id) !== String(mapId) || !a || a[0] !== (e.hero.d.x | 0) || a[1] !== (e.hero.d.y | 0)) return null;
+      const W = e.map.size.x, H = e.map.size.y; if (!W || !H || a[0] < 0 || a[1] < 0 || a[0] >= W || a[1] >= H) return null;
+      const f = field([a[0], a[1]]); let v = -1;
+      if (g.x === a[0] && g.y === a[1]) return 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H) { const q = f[y * W + x]; if (q >= 0 && (v < 0 || q + 1 < v)) v = q + 1; } }
+      return v;
+    } catch (err) { return null; }
+  }
   function dijkstra(startMap, startPos, t0, lvl, startGrp) {
     startMap = String(startMap);
     const sm = db.maps[startMap], start = hasCg(sm) ? nodeOf(startMap, startGrp != null ? startGrp : defGroup(sm)) : startMap;
@@ -355,7 +364,8 @@ try {
         const to = String(g.to), tm = db.maps[to], tn = hasCg(tm) ? nodeOf(to, backGroup(to, cm)) : to;
         if (g.lvl > lvl || done[tn]) continue;
         const pm = cur !== start && prev[cur] !== undefined ? mapOf(prev[cur]) : null;       // skąd weszliśmy – daje prawdziwą długość marszu po kolizjach
-        const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : null, walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
+        const ll = pm === null && cur === start ? liveLeg(cm, best[cur].pos, g) : null; if (ll === -1) continue;       // z miejsca startu po kolizjach nie da się dojść do tego przejścia
+        const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : ll, walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
         const nt = best[cur].t + walk * CFG.SEC_PER_TILE + (g.key ? 30 : 0) + CFG.MAP_CHANGE_SEC + (cur !== start ? (db.pen[cm] || 0) : 0);   // przejścia z kluczem: dozwolone, ale z karą
         if (!best[tn] || nt < best[tn].t) { best[tn] = { t: nt, pos: arrival(cm, to) }; prev[tn] = cur; heap.push(nt, tn); }
       }
