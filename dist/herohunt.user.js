@@ -104,6 +104,14 @@
   const fmt = (s) => '~' + Math.max(1, Math.round(s / 60)) + ' min';
 
   // ---------- rejestrator mapy ----------
+  function talkNpc(d) {                                            // próba rozmowy z NPC (jak klik obok niego); zwraca nazwę użytej metody albo null
+    const id = d.id;
+    try { if (typeof window._g === 'function') { window._g('talk&id=' + id); return '_g talk'; } } catch (err) {}
+    try { const E_ = E(); if (E_.communication && typeof E_.communication.talk === 'function') { E_.communication.talk(id); return 'communication.talk'; } } catch (err) {}
+    try { const n = E().npcs.getById ? E().npcs.getById(id) : null; if (n && typeof n.onClick === 'function') { n.onClick(); return 'npc.onClick'; } } catch (err) {}
+    return null;
+  }
+  function exitNpcAt(x, y) { try { return Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n).find(d => d.x === x && d.y === y && /exit/i.test(String(d.icon || ''))); } catch (err) { return null; } }
   function mapIdByName(nm, fromId) {                              // id mapy po nazwie; przy kilku mapach o tej samej nazwie – tej, która ma wyjście z powrotem do bieżącej
     const c = Object.keys(db.maps).filter(k => (db.maps[k].name || '').toLowerCase() === String(nm).toLowerCase());
     if (c.length === 1) return +c[0]; if (!c.length) return null;
@@ -813,7 +821,7 @@
     nextEl.style.whiteSpace = 'pre-line';
     if (!active) { nextEl.textContent = ''; return; }
     const e0 = E(), cm0 = String(e0.map.d.id), hp0 = [e0.hero.d.x, e0.hero.d.y], now0 = Date.now();
-    if (auto.enterMap !== cm0) { auto.enterMap = cm0; auto.enterAt = now0; auto.enterPos = hp0; auto.moved = false; auto.nudged = 0; auto.target = null; auto.hold = 0; auto.gateSince = 0; auto.gateFail = 0; auto.offSince = 0; active.entries = active.entries || {}; active.entries[cm0] = (active.entries[cm0] || 0) + 1; }
+    if (auto.enterMap !== cm0) { auto.enterMap = cm0; auto.enterAt = now0; auto.enterPos = hp0; auto.moved = false; auto.nudged = 0; auto.target = null; auto.hold = 0; auto.gateSince = 0; auto.gateFail = 0; auto.offSince = 0; auto.talkTry = 0; active.entries = active.entries || {}; active.entries[cm0] = (active.entries[cm0] || 0) + 1; }
     else if (hp0[0] !== auto.enterPos[0] || hp0[1] !== auto.enterPos[1]) auto.moved = true;
     const pl = nextPlan(); nextEl.textContent = (auto.on ? '[AUTO] ' : '') + pl.txt + (!auto.on && auto.lastStop && now0 - auto.lastStop.at < 120000 ? '\n⚠ Marsz zatrzymany: ' + auto.lastStop.why : '');
     try { const sg = cm0 + '|' + pl.kind + '|' + (pl.target || []).join(',') + '|' + (pl.txt || '').split('\n').slice(-1)[0]; if (sg !== plogSig) { plogSig = sg; plog.push({ t: new Date().toLocaleTimeString(), mapa: cm0, poz: hp0.join(','), auto: auto.on, rodzaj: pl.kind, cel: (pl.target || []).join(','), plan: (pl.txt || '').split('\n').slice(-1)[0] }); if (plog.length > 80) plog.shift(); } } catch (err) {}
@@ -847,7 +855,12 @@
     if (!auto.lastPos || auto.lastPos[0] !== hp[0] || auto.lastPos[1] !== hp[1]) { auto.lastPos = hp; auto.movedAt = now; auto.stuck = 0; }
     if (pl.kind === 'gate') {                                      // wyjście-NPC: dodatek nie otwiera dialogów – dochodzimy i prosimy o kliknięcie
       const mm = db.maps[String(E().map.d.id)], gg = mm && mm.gw.find(q => q.npc && q.x === pl.target[0] && q.y === pl.target[1]);
-      if (gg && cheb(hp, pl.target) <= 1.5) { setAuto(false, 'kliknij NPC wyjścia (' + pl.target[0] + ',' + pl.target[1] + ') → ' + ((db.maps[String(gg.to)] || {}).name || gg.to) + ' i wciśnij ' + CFG.KEY_GO.toUpperCase() + ' ponownie'); return; }
+      if (gg && cheb(hp, pl.target) <= 1.5) {
+        const nd = exitNpcAt(pl.target[0], pl.target[1]);
+        if (nd && (auto.talkTry || 0) < 3 && now - (auto.talkAt || 0) > 1800) { auto.talkTry = (auto.talkTry || 0) + 1; auto.talkAt = now; const how = talkNpc(nd); auto.hold = now + 1500; if (how) return; }
+        if ((auto.talkTry || 0) >= 3 || !nd) { setAuto(false, 'kliknij NPC wyjścia (' + pl.target[0] + ',' + pl.target[1] + ') → ' + ((db.maps[String(gg.to)] || {}).name || gg.to) + ' i wciśnij ' + CFG.KEY_GO.toUpperCase() + ' ponownie'); auto.talkTry = 0; }
+        return;
+      }
     }
     const changed = !auto.target || auto.target[0] !== pl.target[0] || auto.target[1] !== pl.target[1];
     if (!changed && now - auto.movedAt > 1500 && now - auto.issued > 1500 && ++auto.stuck >= 3 && pl.kind === 'gate') {
@@ -943,6 +956,7 @@
       return 'v0=' + wf.v0 + ' wartości=' + JSON.stringify(ch) + '\n' + rows.join('\n'); },
     pairs: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }; return JSON.stringify({ mapa: mapName(id), arrg: Object.keys(db.arrg).filter(k => k.startsWith(id + ':') || m.gw.some(g => k.startsWith(g.to + ':'))).reduce((o, k) => (o[k] = db.arrg[k], o), {}), pary: m.gw.map((g, i) => { const r = pairOf(id, g); return { i, x: g.x, y: g.y, do: mapName(g.to), laduje: r ? r.pos : '?', poStronie: r && db.maps[String(g.to)].cg ? db.maps[String(g.to)].cg[r.i] : null }; }), isBad: m.gw.map(g => isBad(id, g)) }); },
     plog: () => JSON.stringify(plog.concat([{ badSess: Object.keys(badSess), arrg: db.arrg }]), null, 1),
+    talk: () => { const e = E(), p = [e.hero.d.x, e.hero.d.y], l = Object.values(e.npcs.getDrawableList() || {}).map(n => n.d || n).filter(d => /exit/i.test(String(d.icon || ''))); const near = l.sort((a, b) => cheb(p, [a.x, a.y]) - cheb(p, [b.x, b.y]))[0]; return near ? { npc: near.nick, id: near.id, x: near.x, y: near.y, odleglosc: cheb(p, [near.x, near.y]), metoda: talkNpc(near) } : 'brak wyjść-NPC na tej mapie'; },
     areas: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, g = geoOf(id), out = { mapa: mapName(id), rozmiar: [W, H], nauczona: !!g, cg: m.cg || null, v0: wf.v0, bramy: [], respy: [] };   // żywe obszary mapy wg kolizji (porównaj z cg)
       const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
       const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
