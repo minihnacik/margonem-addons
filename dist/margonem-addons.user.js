@@ -185,6 +185,7 @@ try {
     TP_USE_SEC: 4,         // koszt użycia teleportu
     UNKNOWN_TILES: 30,     // koszt, gdy nie znamy miejsca wejścia
     KEY_GO: 't',           // klawisz: start/stop automatycznego marszu po trasie
+    PREFER_OWN: { 'Tepeyollotl': 1 },   // heros, dla którego „Trasa własna” jest domyślna
     CHECK_TTL_H: 12,       // po ilu godzinach sprawdzony resp znów liczy się jako niesprawdzony
     MAP_CHANGE_SEC: 4,     // koszt zmiany mapy (ładowanie + wejście) w planie
     OUTWARD_BIAS: 0.6,     // preferencja: najpierw okolice startu, potem dalej – bez wracania w stronę startu
@@ -202,7 +203,7 @@ try {
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(CFG.KEY)) || {}; } catch (e) {}
   db.arr = stored.arr || {};
-  db.routes = Object.assign({ 'Tepeyollotl': [1926,5687,5688,5689,5690,5691,5692,5693,5694,5693,5692,5691,5690,5689,5688,5687,1926,5696,5697,5698,5699,5700,5701,5702,5703,5704,5703,5702,5701,5700,5699,5698,5697,5696,1926,5677,5678,5679,5680,5681,5682,5683,5684,5683,5682,5681,5680,5679,5678,5677,1926,1901,5668,5667,5669,5670,5671,5670,5668,5666,5665,5664,1901], 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
+  db.routes = Object.assign({ 'Tepeyollotl': [5704,5703,5702,5701,5700,5699,5698,5697,5696,1926,5677,5678,5679,5680,5681,5682,5683,5684,5683,5682,5681,5680,5679,5678,5677,1926,5687,5688,5689,5690,5691,5692,5693,5694,5693,5692,5691,5690,5689,5688,5687,1926,1901,5668,5667,5669,5670,5671,5670,5668,5666,5665,5664,1901], 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
   db.pen = stored.pen || {};                  // kary czasu (s) za przejście przez mapę tranzytem – ustawiane ręcznie: HHX.pen('nazwa', sekundy)
   db.checked = stored.checked || {};          // sprawdzone respy: 'heros|mapa|x,y' -> czas
   db.heroes = JSON.parse(JSON.stringify(HEROES_BASE));
@@ -643,7 +644,8 @@ try {
       SOLVE_MS = 300;
       other.forEach(t => { const p = planFrom('Teleport: ' + (t.name || t.item) + ' → ' + mapName(t.map), t.map, [t.x, t.y], CFG.TP_USE_SEC, h, lvl, heroName); if (p.order.length && !p.bad.length && p.total < base) plans.push(p); });   // obce mapy tylko gdy faktycznie szybciej
     } finally { SOLVE_MS = sm; }
-    return plans.filter(p => p.order.length).sort((a, b) => (a.bad.length - b.bad.length) || (a.total - b.total));
+    const pref = p => (CFG.PREFER_OWN[heroName] && /własna/.test(p.label)) ? 0 : 1;               // herosi z wymuszoną kolejnością (Tepeyollotl: Topan → Wschodni → Zachodni Mictlan → Maho → Niecka z jaskiniami na końcu)
+    return plans.filter(p => p.order.length).sort((a, b) => (a.bad.length - b.bad.length) || (pref(a) - pref(b)) || (a.total - b.total));
   }
 
   // ---------- UI ----------
