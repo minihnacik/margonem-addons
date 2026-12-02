@@ -39,7 +39,7 @@
     PREFER_OWN: { 'Tepeyollotl': 1 },   // heros, dla którego „Trasa własna” jest domyślna
     CHECK_TTL_H: 12,       // po ilu godzinach sprawdzony resp znów liczy się jako niesprawdzony
     MAP_CHANGE_SEC: 4,     // koszt zmiany mapy (ładowanie + wejście) w planie
-    OUTWARD_BIAS: 0.6,     // preferencja: najpierw okolice startu, potem dalej – bez wracania w stronę startu
+    OUTWARD_BIAS: 0,     // 0 = czysto najkrótsza trasa z miejsca startu (bez preferencji, gdzie trasa się kończy)
     TICK_MS: 400
   };
 
