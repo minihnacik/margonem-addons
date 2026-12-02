@@ -333,7 +333,7 @@
         if (!dx && !dy) continue; const nx = cx + dx, ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= W || ny >= H || d[ny * W + nx] >= 0) continue;
         if (bl(nx, ny)) continue;
-        if (dx && dy && (bl(cx + dx, cy) || bl(cx, cy + dy))) continue;     // bez cięcia rogów
+        if (dx && dy && bl(cx + dx, cy) && bl(cx, cy + dy)) continue;     // ukośny krok blokuje dopiero zamknięty róg z obu stron (gra przepuszcza przez wąskie przejścia)
         d[ny * W + nx] = nd; q[qt++] = ny * W + nx;
       }
     }
