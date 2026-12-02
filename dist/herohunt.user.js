@@ -793,6 +793,7 @@
     active.steps = p.steps; active.visited = {};
   }
   function setAuto(on, why) { if (!on && auto.on && why) auto.lastStop = { why, at: Date.now(), map: String(E().map.d.id), pos: [E().hero.d.x, E().hero.d.y] }; if (on) auto.lastStop = null; if (on && active) replan(); auto.on = on; auto.target = null; if (goBtn) goBtn.textContent = (on ? '■ Stop' : '▶ Idź') + ' (' + CFG.KEY_GO.toUpperCase() + ')'; }
+  const plog = []; let plogSig = '';                                 // dziennik zmian celu marszu (HHX.plog()) – do diagnozy pętli
   function updateNext() {
     nextEl.style.whiteSpace = 'pre-line';
     if (!active) { nextEl.textContent = ''; return; }
@@ -800,6 +801,7 @@
     if (auto.enterMap !== cm0) { auto.enterMap = cm0; auto.enterAt = now0; auto.enterPos = hp0; auto.moved = false; auto.nudged = 0; auto.target = null; auto.hold = 0; auto.gateSince = 0; auto.gateFail = 0; auto.offSince = 0; active.entries = active.entries || {}; active.entries[cm0] = (active.entries[cm0] || 0) + 1; }
     else if (hp0[0] !== auto.enterPos[0] || hp0[1] !== auto.enterPos[1]) auto.moved = true;
     const pl = nextPlan(); nextEl.textContent = (auto.on ? '[AUTO] ' : '') + pl.txt + (!auto.on && auto.lastStop && now0 - auto.lastStop.at < 120000 ? '\n⚠ Marsz zatrzymany: ' + auto.lastStop.why : '');
+    try { const sg = cm0 + '|' + pl.kind + '|' + (pl.target || []).join(',') + '|' + (pl.txt || '').split('\n').slice(-1)[0]; if (sg !== plogSig) { plogSig = sg; plog.push({ t: new Date().toLocaleTimeString(), mapa: cm0, poz: hp0.join(','), auto: auto.on, rodzaj: pl.kind, cel: (pl.target || []).join(','), plan: (pl.txt || '').split('\n').slice(-1)[0] }); if (plog.length > 80) plog.shift(); } } catch (err) {}
     if (pl.kind === 'found' || pl.kind === 'end') { if (auto.on) setAuto(false, pl.kind === 'found' ? 'heros znaleziony' : 'koniec trasy'); return; }
     if (pl.kind === 'off') {                                  // chwilowy brak danych (np. ładowanie mapy) – nie wyłączaj marszu od razu
       if (auto.on) {
@@ -921,6 +923,7 @@
       const rows = []; for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) { const k = x + ',' + y, v = col.check(x, y) | 0; r += (e.hero.d.x === x && e.hero.d.y === y) ? '@' : gw[k] ? 'G' : sp[k] ? 'S' : v === wf.v0 ? '.' : sym(v); } rows.push(r); }
       return 'v0=' + wf.v0 + ' wartości=' + JSON.stringify(ch) + '\n' + rows.join('\n'); },
     pairs: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }; return JSON.stringify({ mapa: mapName(id), arrg: Object.keys(db.arrg).filter(k => k.startsWith(id + ':') || m.gw.some(g => k.startsWith(g.to + ':'))).reduce((o, k) => (o[k] = db.arrg[k], o), {}), pary: m.gw.map((g, i) => { const r = pairOf(id, g); return { i, x: g.x, y: g.y, do: mapName(g.to), laduje: r ? r.pos : '?', poStronie: r && db.maps[String(g.to)].cg ? db.maps[String(g.to)].cg[r.i] : null }; }), isBad: m.gw.map(g => isBad(id, g)) }); },
+    plog: () => JSON.stringify(plog.concat([{ badSess: Object.keys(badSess), arrg: db.arrg }]), null, 1),
     areas: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, g = geoOf(id), out = { mapa: mapName(id), rozmiar: [W, H], nauczona: !!g, cg: m.cg || null, v0: wf.v0, bramy: [], respy: [] };   // żywe obszary mapy wg kolizji (porównaj z cg)
       const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
       const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
