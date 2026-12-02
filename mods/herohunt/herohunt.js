@@ -76,7 +76,7 @@
     try {
       const maps = {}; Object.keys(db.maps).forEach(k => { if (db.maps[k].L) maps[k] = db.maps[k]; });
       const heroes = {}; Object.keys(db.heroes).forEach(n => { if (!HEROES_BASE[n]) heroes[n] = db.heroes[n]; });
-      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, checked: db.checked, pen: db.pen, routes: db.routes, badgw: badGw }));
+      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, checked: db.checked, pen: db.pen, routes: db.routes }));
     } catch (e) {}
   }, 1500); };
   let arrCache = {};
@@ -174,7 +174,7 @@
     m.gw.forEach((g, i) => { if (String(g.to) !== String(fromMap)) return; const d = pos ? cheb(pos, [g.x, g.y]) : 0; if (d < bd) { bd = d; bi = i; } });
     return bi < 0 ? defGroup(m) : String(m.cg[bi]);
   }
-  const badGw = (db.badgw = stored.badgw || {}), badSess = {};      // zamknięte wejścia: trwałe (postać dochodziła do reszty przejść) i tylko na tę sesję                                                // przejścia, do których nie da się dojść po kolizjach (zamknięte wejścia) – ustalane na żywo, omijane przez planer
+  const badGw = {}, badSess = {};      // zamknięte wejścia: trwałe (postać dochodziła do reszty przejść) i tylko na tę sesję                                                // przejścia, do których nie da się dojść po kolizjach (zamknięte wejścia) – ustalane na żywo, omijane przez planer
   const gwStamp = { id: null, t: 0, n: {} };
   const gwKey = (mapId, g) => String(mapId) + ':' + g.x + ',' + g.y, isBad = (mapId, g) => !!(badGw[gwKey(mapId, g)] || badSess[gwKey(mapId, g)]);
   function liveLeg(mapId, a, g) {                                  // pierwszy odcinek z miejsca, w którym stoimy: prawdziwy marsz po kolizjach na żywo (−1 = nie da się dojść, null = brak danych)
@@ -204,8 +204,8 @@
         const to = String(g.to), tm = db.maps[to], tn = hasCg(tm) ? nodeOf(to, backGroup(to, cm)) : to;
         if (g.lvl > lvl || done[tn]) continue;
         const pm = cur !== start && prev[cur] !== undefined ? mapOf(prev[cur]) : null;       // skąd weszliśmy – daje prawdziwą długość marszu po kolizjach
-        const ll = pm === null && cur === start ? liveLeg(cm, best[cur].pos, g) : null; if (ll === -1) continue;       // z miejsca startu po kolizjach nie da się dojść do tego przejścia
-        const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : ll, walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
+        const ll = pm === null && cur === start ? liveLeg(cm, best[cur].pos, g) : null; 
+        const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : (ll >= 0 ? ll : null), walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
         const nt = best[cur].t + walk * CFG.SEC_PER_TILE + (g.key ? 30 : 0) + CFG.MAP_CHANGE_SEC + (cur !== start ? (db.pen[cm] || 0) : 0);   // przejścia z kluczem: dozwolone, ale z karą
         if (!best[tn] || nt < best[tn].t) { best[tn] = { t: nt, pos: arrival(cm, to) }; prev[tn] = cur; heap.push(nt, tn); }
       }
@@ -732,9 +732,6 @@
     const gateOk = g => { try { if (g.x === hp[0] && g.y === hp[1]) return true; const W = e.map.size.x, H = e.map.size.y, f = field([hp[0] | 0, hp[1] | 0]);   // czy po kolizjach na żywo da się dojść do pola przy przejściu
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) return true; } return false; } catch (err) { return true; } };
     let gws = (curM ? curM.gw.filter((g, i) => lgrp == null || String(curM.cg[i]) === lgrp) : []).filter(g => String(g.to) === String(hop) && !isBad(cur, g));
-    if (gwStamp.id !== String(cur)) { gwStamp.id = String(cur); gwStamp.t = Date.now(); gwStamp.n = {}; }
-    const closed = Date.now() - gwStamp.t < 5000 ? [] : gws.filter(g => { if (gateOk(g)) { delete gwStamp.n[gwKey(cur, g)]; return false; } const k = gwKey(cur, g); gwStamp.n[k] = (gwStamp.n[k] || 0) + 1; return gwStamp.n[k] >= 3; });   // dopiero 5 s po wejściu na mapę (kolizje bywają jeszcze nieaktualne) i po 3 potwierdzeniach z rzędu
-    if (closed.length) { const okN = curM.gw.filter(gateOk).length; closed.forEach(g => { (okN >= 2 ? badGw : badSess)[gwKey(cur, g)] = 1; }); if (okN >= 2) save(); try { delete db.geo[cur]; learnGeo(); } catch (err) {} Object.keys(hopCache).forEach(k => delete hopCache[k]); gws = gws.filter(g => !closed.includes(g)); auto.replanned = null; if (active)  if (!gws.length) return { kind: 'off', txt: head + 'Wejście do ' + mapName(hop) + ' jest zablokowane kolizjami – przeliczam trasę.' }; }
     // szerokie wejście (kilka pól): jeśli właśnie wchodzimy na mapę i stoimy na polu prowadzącym DOKĄD IDZIEMY, weź inne pole tego wejścia;
     // jeśli sami weszliśmy na pole przejścia (auto.moved), zostań na nim i poczekaj na zmianę mapy – nie przeskakuj między polami
     const other = gws.filter(g => !(g.x === hp[0] && g.y === hp[1])); if (!auto.moved && other.length) gws = other;
@@ -786,7 +783,7 @@
     const changed = !auto.target || auto.target[0] !== pl.target[0] || auto.target[1] !== pl.target[1];
     if (!changed && now - auto.movedAt > 1500 && now - auto.issued > 1500 && ++auto.stuck >= 3 && pl.kind === 'gate') {
       auto.stuck = 0; auto.target = null; auto.hold = now + 500;                // ponów próbę (mapa mogła się wolno ładować)
-      if (++auto.gateFail >= 5) { setAuto(false, 'nie mogę dojść do przejścia (5 prób)'); }
+      if (++auto.gateFail >= 3) { auto.gateFail = 0; if (pl.target) { badSess[String(E().map.d.id) + ':' + pl.target[0] + ',' + pl.target[1]] = 1; Object.keys(hopCache).forEach(k => delete hopCache[k]); auto.replanned = null; } }   // nie da się dojść do przejścia: omijamy je i liczymy trasę od nowa
       return;
     }
     if (!changed && now - auto.movedAt > 1500 && now - auto.issued > 1500 && auto.stuck >= 3 && pl.kind === 'stop') {
