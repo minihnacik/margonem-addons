@@ -231,11 +231,11 @@
   const respCount = h => h.spots ? Object.values(h.spots).reduce((a, v) => a + v.length, 0) : h.maps.length;
 
   // ---------- geometria z prawdziwych kolizji (uczona w trakcie gry, zapisywana w localStorage) ----------
-  const GEOKEY = 'hhx_geo_v1';
+  const GEOKEY = 'hhx_geo_v1', GEOVER = 2;                      // GEOVER: wersja algorytmu uczenia – starsze (błędne) zapisy są ignorowane i uczone od nowa przy wejściu na mapę
   const encD = D => { let o = ''; for (let i = 0; i < D.length; i++) o += String.fromCharCode(48 + Math.min(5000, D[i])); return o; };
   const decD = str => { const D = new Int16Array(str.length); for (let i = 0; i < str.length; i++) D[i] = str.charCodeAt(i) - 48; return D; };
   db.geo = {};
-  try { const raw = JSON.parse(localStorage.getItem(GEOKEY) || '{}'); Object.keys(raw).forEach(k => { const r = raw[k]; if (r && r.d) { r.D = decD(r.d); db.geo[k] = r; } }); } catch (err) {}
+  try { const raw = JSON.parse(localStorage.getItem(GEOKEY) || '{}'); Object.keys(raw).forEach(k => { const r = raw[k]; if (r && r.d && r.v === GEOVER) { r.D = decD(r.d); db.geo[k] = r; } }); } catch (err) {}
   let geoT = null;
   const saveGeo = () => { clearTimeout(geoT); geoT = setTimeout(() => {
     try { const o = {}; Object.keys(db.geo).forEach(k => { const r = Object.assign({}, db.geo[k]); delete r.D; o[k] = r; }); localStorage.setItem(GEOKEY, JSON.stringify(o)); } catch (err) {}
@@ -288,7 +288,7 @@
     for (let i = 0; i < n; i++) { if (c[i] !== null) continue; const lab = String.fromCharCode(65 + nl++); c[i] = lab; for (let j = i + 1; j < n; j++) if (c[j] === null && D[i * T + j] >= 0) c[j] = lab; }
     const sl = {}; spots.forEach((k, si) => { for (let i = 0; i < n; i++) if (D[i * T + n + si] >= 0) { sl[k] = c[i]; break; } });
     try { const orph = spots.filter(k => !(k in sl)); if (orph.length) console.warn('[HeroHunt] ' + mapName(id) + ': respy bez dojścia z żadnego przejścia: ' + orph.join(' ') + ' – wklej HHX.grid() i HHX.areas()'); } catch (err) {}
-    db.geo[id] = { n, sig: gwSig(m), sp: spots, d: encD(D), D, c, sl, w: W, h: H };
+    db.geo[id] = { v: GEOVER, n, sig: gwSig(m), sp: spots, d: encD(D), D, c, sl, w: W, h: H };
     applyGeo(id); saveGeo(); return true;
   }
   const gwIdx = (m, pos, from) => {                                // indeks przejścia: dokładnie na polu, a przy podanej mapie źródłowej – najbliższe przejście prowadzące do niej
@@ -896,7 +896,7 @@
       return JSON.stringify(out); },
     geoDrop: (m) => { const ids = Object.keys(db.geo).filter(k => k === String(m) || ((db.maps[k] || {}).name || '').toLowerCase() === String(m).toLowerCase()); ids.forEach(k => { delete db.geo[k]; if (db.maps[k] && !BASE_SPLITS[k]) delete db.maps[k].cg; }); saveGeo(); return ids.length; },
     geoExport: () => { const o = {}; Object.keys(db.geo).forEach(k => { const r = Object.assign({}, db.geo[k]); delete r.D; o[k] = r; }); return JSON.stringify(o); },
-    geoImport: (txt) => { const o = typeof txt === 'string' ? JSON.parse(txt) : txt; let c = 0; Object.keys(o).forEach(k => { const r = o[k]; if (r && r.d && !db.geo[k]) { r.D = decD(r.d); db.geo[k] = r; applyGeo(k); c++; } }); saveGeo(); return 'zaimportowano map: ' + c; },
+    geoImport: (txt) => { const o = typeof txt === 'string' ? JSON.parse(txt) : txt; let c = 0; Object.keys(o).forEach(k => { const r = o[k]; if (r && r.d && r.v === GEOVER && !db.geo[k]) { r.D = decD(r.d); db.geo[k] = r; applyGeo(k); c++; } }); saveGeo(); return 'zaimportowano map: ' + c; },
     components: () => {                                    // diagnostyka: rozłączne obszary bieżącej mapy (wklej wynik, jeśli mapa dzieli się kolizjami)
       const e = E(), m = db.maps[String(e.map.d.id)], W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), lab = {}, out = {};
       (m ? m.gw : []).forEach((g, i) => {
