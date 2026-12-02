@@ -219,10 +219,7 @@ try {
     '252': { g: [ ['B', g => g.to == 244] ] },
     // Stary Kupiecki Trakt: wyjście z Ciemnicy Szubrawców p.1 s.3 ląduje w zamkniętej kieszeni
     '2308': { g: [ ['B', g => g.to == 2352] ] },
-    // Smocze Skalisko: lewa strona (Ruiny, Skały Umarłych, Jaskinia Sępa s.2) / prawa (Jaskinia Sępa s.1, Pustynia, Urwisko, wyjście-NPC (58,63) do prawej części Skał Umarłych) – łączy je tylko Jaskinia Sępa
-    '3326': { g: [ ['L', g => !g.npc && (g.to == 2868 || g.to == 3328 || g.to == 3329)] ], s: q => (q[0] <= 45 ? 'L' : 'A') },
-    // Skały Umarłych: lewa (Dolina Suchych Łez, Smocze Skalisko) / prawa (Pustynia Shaiharrud – zachód)
-    '3328': { g: [ ['R', g => g.to == 3315 || (g.npc && g.to == 3326)] ], s: q => (q[0] >= 45 ? 'R' : 'A') },
+    // Smocze Skalisko (3326) i Skały Umarłych (3328): podział stron wynika teraz z nauczonych kolizji (GEO_BASE) – ręczny podział z x<=45 był zgadywaniem i błędnie przypisywał respy
     // Pustynne Katakumby – Komnata Opętanych Dusz: górna część (y ≤ 30: Zachodni/Wschodni Tunel Jaźni, Korytarz Porzuconych Nadziei) i dolna (Komnata Odnalezionych Skrytobójców, Korytarz Porzuconych Marzeń); granica y=30 to zgadywanie
     // Potępione Zamczysko: wyjście z Wieży Szlochów p.1 ląduje w zamkniętej kieszeni
     '4048': { g: [ ['B', g => g.to == 4062] ] },
@@ -460,7 +457,6 @@ try {
       db.geo[k] = Object.assign({}, g, { n: n + 1, sig: sigOf(m), c: g.c.concat([GROUP[k]]), D, d: encD(D) });
     });
   })();
-  Object.keys(db.geo).forEach(k => { try { applyGeo(k); } catch (err) {} });
   const gwSig = m => m.gw.map(g => g.x + ',' + g.y).join(';');
   function geoOf(id) { const g = db.geo[String(id)], m = db.maps[String(id)]; return g && m && g.n === m.gw.length && g.sig === gwSig(m) ? g : null; }
   function applyGeo(id) {                                          // obszary map z nauczonych kolizji (rozstrzygają ręczne BASE_SPLITS, jeśli takie są)
@@ -468,6 +464,7 @@ try {
     if (new Set(g.c).size > 1) m.cg = g.c.slice(); else delete m.cg;
     try { Object.keys(hopCache).forEach(k => delete hopCache[k]); } catch (err) {}
   }
+  Object.keys(db.geo).forEach(k => { try { applyGeo(k); } catch (err) { console.warn('[HeroHunt] applyGeo', k, err); } });     // obszary z zapisanej geometrii obowiązują od startu (dawniej ten krok wywalał się po cichu przed zdefiniowaniem gwSig)
   function bestStart(x, y) {                                       // pole startowe przy punkcie: sąsiad, z którego dosięgniemy najwięcej respów (potem: największy zasięg)
     const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [], id = String(e.map.d.id);   // przejście leży na linii kolizji: z jednej strony jest wnętrze mapy, z drugiej pole poza nią – liczą się respy
     if (x >= 0 && y >= 0 && x < W && y < H && !bl(x, y)) c.push([x, y]);
