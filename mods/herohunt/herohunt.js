@@ -287,6 +287,7 @@
     const c = new Array(n).fill(null); let nl = 0;
     for (let i = 0; i < n; i++) { if (c[i] !== null) continue; const lab = String.fromCharCode(65 + nl++); c[i] = lab; for (let j = i + 1; j < n; j++) if (c[j] === null && D[i * T + j] >= 0) c[j] = lab; }
     const sl = {}; spots.forEach((k, si) => { for (let i = 0; i < n; i++) if (D[i * T + n + si] >= 0) { sl[k] = c[i]; break; } });
+    try { const orph = spots.filter(k => !(k in sl)); if (orph.length) console.warn('[HeroHunt] ' + mapName(id) + ': respy bez dojścia z żadnego przejścia: ' + orph.join(' ') + ' – wklej HHX.grid() i HHX.areas()'); } catch (err) {}
     db.geo[id] = { n, sig: gwSig(m), sp: spots, d: encD(D), D, c, sl, w: W, h: H };
     applyGeo(id); saveGeo(); return true;
   }
