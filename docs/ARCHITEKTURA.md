@@ -40,3 +40,6 @@ Pętla co `TICK_MS` (400 ms): znajdź pierwszy niesprawdzony przystanek → idź
 
 ## Testy (node)
 `tests/testy_mock.js` – atrapa `Engine` (mapa, kolizje, NPC, przedmioty), ładuje `herohunt.user.js`. `testy_t8/t13` – marsz po Atalii (41 respów), `testy_t17` – plan od zadanej mapy, `testy_t22/t24` – kara `pen` i trasa własna, `testy_t25` – uczenie kolizji, `testy_t28` – Viviana Nandin.
+
+## Wbudowana baza nauczonych map
+`GEO_BASE` w `mods/herohunt/herohunt.js` to eksport `HHX.geoExport()` (wersja algorytmu GEOVER=2, 335 map). Lokalnie nauczone mapy mają pierwszeństwo; mapy ze starą wersją są ignorowane. Aktualizacja: `copy(HHX.geoExport())`, wkleić do rozmowy i podmienić/dopisać mapy.
