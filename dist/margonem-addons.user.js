@@ -410,12 +410,16 @@ try {
     if (new Set(g.c).size > 1) m.cg = g.c.slice(); else delete m.cg;
     try { Object.keys(hopCache).forEach(k => delete hopCache[k]); } catch (err) {}
   }
-  function bestStart(x, y) {                                       // pole startowe przy punkcie: wolne pole o największym zasięgu (omija zamknięte kieszenie przy kolizjach)
-    const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [];
+  function bestStart(x, y) {                                       // pole startowe przy punkcie: sąsiad, z którego dosięgniemy najwięcej respów (potem: największy zasięg)
+    const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [], id = String(e.map.d.id);   // przejście leży na linii kolizji: z jednej strony jest wnętrze mapy, z drugiej pole poza nią – liczą się respy
     if (x >= 0 && y >= 0 && x < W && y < H && !bl(x, y)) c.push([x, y]);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if ((dx || dy) && a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) c.push([a, b]); }
-    let best = null, bn = -1;
-    c.forEach(q => { const f = field(q); let n = 0; for (let i = 0; i < f.length; i++) if (f[i] >= 0) n++; if (n > bn) { bn = n; best = q; } });
+    if (c.length < 2) return c[0] || null;
+    const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; }));
+    const cells = Object.keys(sp).map(k => sp[k]);
+    const hit = (f, q) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = q[0] + dx, b = q[1] + dy; if (a >= 0 && b >= 0 && a < W && b < H && f[b * W + a] >= 0) return true; } return false; };
+    let best = null, bs = -1;
+    c.forEach(q => { const f = field(q); let n = 0; for (let i = 0; i < f.length; i++) if (f[i] >= 0) n++; let sc = 0; cells.forEach(t => { if (hit(f, t)) sc++; }); const v = sc * 1e7 + n; if (v > bs) { bs = v; best = q; } });
     return best;
   }
   const geoFresh = {};
@@ -1047,7 +1051,7 @@ try {
       const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
       const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
       const start = bestStart;
-      const seenAt = (x, y) => { let r = area(x, y); if (r) return r; const s0 = start(x, y); if (!s0) return '?'; lbl(s0[0], s0[1]); return area(x, y) || '?'; };
+      const seenAt = (x, y) => { const s0 = start(x, y); if (!s0) return '?'; return area(s0[0], s0[1]) || (lbl(s0[0], s0[1]), area(s0[0], s0[1])) || '?'; };
       m.gw.forEach((q, i) => out.bramy.push({ i, do: mapName(q.to), x: q.x, y: q.y, obszarZywy: seenAt(q.x, q.y) }));
       const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; })); Object.keys(sp).forEach(k => out.respy.push({ xy: k, obszarZywy: seenAt(sp[k][0], sp[k][1]) }));
       return JSON.stringify(out); },
