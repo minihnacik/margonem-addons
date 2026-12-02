@@ -261,12 +261,14 @@
     if (new Set(g.c).size > 1) m.cg = g.c.slice(); else delete m.cg;
     try { Object.keys(hopCache).forEach(k => delete hopCache[k]); } catch (err) {}
   }
+  const geoFresh = {};
   function learnGeo() {                                             // z kolizji bieżącej mapy: odległości marszu między przejściami i respami + rozłączne obszary
     const e = E(), id = String(e.map.d.id), m = db.maps[id]; if (!m || !m.gw.length) return false;
     const W = e.map.size.x, H = e.map.size.y; if (!W || !H) return false;
     const spots = [], seen = {};
     Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { const k = q[0] + ',' + q[1]; if (!seen[k]) { seen[k] = 1; spots.push(k); } }));
-    const old = geoOf(id); if (old && spots.every(k => old.sp.includes(k))) return true;
+    const old = geoOf(id); if (old && geoFresh[id] && spots.every(k => old.sp.includes(k))) return true;     // raz na sesję liczymy od nowa z bieżących kolizji
+    geoFresh[id] = true;
     const bl = blockedFn(), n = m.gw.length, T = n + spots.length;
     const freeNb = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if ((dx || dy) && a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) return [a, b]; } return null; };
     const pts = m.gw.map(g => ({ s: freeNb(g.x, g.y) }));
@@ -848,7 +850,7 @@
     hop: to => { const e = E(); return nextHop(String(e.map.d.id), [e.hero.d.x, e.hero.d.y], String(to)); },       // diagnostyka: przez którą mapę prowadzi trasa stąd do mapy docelowej
     badGw: () => JSON.stringify({ trwale: badGw, sesja: badSess }),
     badGwClear: () => { Object.keys(badGw).forEach(k => delete badGw[k]); Object.keys(badSess).forEach(k => delete badSess[k]); Object.keys(hopCache).forEach(k => delete hopCache[k]); save(); return 'wyczyszczono'; },
-    why: () => { const e = E(), pl = nextPlan(); return { auto: Object.assign({}, auto, { lastPos: auto.lastPos && auto.lastPos.slice() }), mapa: String(e.map.d.id), poz: [e.hero.d.x, e.hero.d.y], plan: { kind: pl.kind, txt: pl.txt, target: pl.target, allIn: pl.allIn }, aktywny: active && { hero: active.hero, krokow: (active.steps || []).length }, teraz: Date.now() }; },
+    why: () => { const e = E(), pl = active ? nextPlan() : { kind: 'brak aktywnego polowania', txt: '' }; return { auto: Object.assign({}, auto, { lastPos: auto.lastPos && auto.lastPos.slice() }), mapa: String(e.map.d.id), poz: [e.hero.d.x, e.hero.d.y], plan: { kind: pl.kind, txt: pl.txt, target: pl.target, allIn: pl.allIn }, aktywny: active && { hero: active.hero, krokow: (active.steps || []).length }, teraz: Date.now() }; },
     db: () => db,
     export: () => JSON.stringify(db),
     teleports: readItems,
@@ -878,7 +880,15 @@
       const ids = Object.keys(db.geo), split = ids.filter(k => new Set(db.geo[k].c).size > 1).map(k => k + ' ' + ((db.maps[k] || {}).name || '') + ' [' + [...new Set(db.geo[k].c)].join('') + ']');
       return JSON.stringify({ maps: ids.length, kb: Math.round(JSON.stringify(Object.keys(db.geo).map(k => db.geo[k].d)).length / 1024), podzielone: split });
     },
-    geoLearn: () => { geoAt = 0; return learnGeo(); },
+    geoLearn: () => { geoAt = 0; delete geoFresh[String(E().map.d.id)]; return learnGeo(); },
+    areas: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, g = geoOf(id), out = { mapa: mapName(id), rozmiar: [W, H], nauczona: !!g, cg: m.cg || null, v0: wf.v0, bramy: [], respy: [] };   // żywe obszary mapy wg kolizji (porównaj z cg)
+      const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
+      const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
+      const bl = blockedFn(); const start = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) return [a, b]; } return null; };
+      const seenAt = (x, y) => { let r = area(x, y); if (r) return r; const s0 = start(x, y); if (!s0) return '?'; lbl(s0[0], s0[1]); return area(x, y) || '?'; };
+      m.gw.forEach((q, i) => out.bramy.push({ i, do: mapName(q.to), x: q.x, y: q.y, obszarZywy: seenAt(q.x, q.y) }));
+      const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; })); Object.keys(sp).forEach(k => out.respy.push({ xy: k, obszarZywy: seenAt(sp[k][0], sp[k][1]) }));
+      return JSON.stringify(out); },
     geoDrop: (m) => { const ids = Object.keys(db.geo).filter(k => k === String(m) || ((db.maps[k] || {}).name || '').toLowerCase() === String(m).toLowerCase()); ids.forEach(k => { delete db.geo[k]; if (db.maps[k] && !BASE_SPLITS[k]) delete db.maps[k].cg; }); saveGeo(); return ids.length; },
     geoExport: () => { const o = {}; Object.keys(db.geo).forEach(k => { const r = Object.assign({}, db.geo[k]); delete r.D; o[k] = r; }); return JSON.stringify(o); },
     geoImport: (txt) => { const o = typeof txt === 'string' ? JSON.parse(txt) : txt; let c = 0; Object.keys(o).forEach(k => { const r = o[k]; if (r && r.d && !db.geo[k]) { r.D = decD(r.d); db.geo[k] = r; applyGeo(k); c++; } }); saveGeo(); return 'zaimportowano map: ' + c; },
