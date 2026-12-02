@@ -410,6 +410,14 @@ try {
     if (new Set(g.c).size > 1) m.cg = g.c.slice(); else delete m.cg;
     try { Object.keys(hopCache).forEach(k => delete hopCache[k]); } catch (err) {}
   }
+  function bestStart(x, y) {                                       // pole startowe przy punkcie: wolne pole o największym zasięgu (omija zamknięte kieszenie przy kolizjach)
+    const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [];
+    if (x >= 0 && y >= 0 && x < W && y < H && !bl(x, y)) c.push([x, y]);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if ((dx || dy) && a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) c.push([a, b]); }
+    let best = null, bn = -1;
+    c.forEach(q => { const f = field(q); let n = 0; for (let i = 0; i < f.length; i++) if (f[i] >= 0) n++; if (n > bn) { bn = n; best = q; } });
+    return best;
+  }
   const geoFresh = {};
   function learnGeo() {                                             // z kolizji bieżącej mapy: odległości marszu między przejściami i respami + rozłączne obszary
     const e = E(), id = String(e.map.d.id), m = db.maps[id]; if (!m || !m.gw.length) return false;
@@ -419,9 +427,9 @@ try {
     const old = geoOf(id); if (old && geoFresh[id] && spots.every(k => old.sp.includes(k))) return true;     // raz na sesję liczymy od nowa z bieżących kolizji
     geoFresh[id] = true;
     const bl = blockedFn(), n = m.gw.length, T = n + spots.length;
-    const freeNb = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if ((dx || dy) && a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) return [a, b]; } return null; };
+    const freeNb = bestStart;
     const pts = m.gw.map(g => ({ s: freeNb(g.x, g.y) }));
-    spots.forEach(k => { const [x, y] = k.split(',').map(Number); pts.push({ s: (x < W && y < H && !bl(x, y)) ? [x, y] : freeNb(x, y) }); });
+    spots.forEach(k => { const [x, y] = k.split(',').map(Number); pts.push({ s: freeNb(x, y) }); });
     const D = new Int16Array(T * T).fill(-1);
     for (let i = 0; i < T; i++) {
       if (!pts[i].s) continue;
@@ -1033,7 +1041,7 @@ try {
     areas: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, g = geoOf(id), out = { mapa: mapName(id), rozmiar: [W, H], nauczona: !!g, cg: m.cg || null, v0: wf.v0, bramy: [], respy: [] };   // żywe obszary mapy wg kolizji (porównaj z cg)
       const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
       const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
-      const bl = blockedFn(); const start = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) return [a, b]; } return null; };
+      const start = bestStart;
       const seenAt = (x, y) => { let r = area(x, y); if (r) return r; const s0 = start(x, y); if (!s0) return '?'; lbl(s0[0], s0[1]); return area(x, y) || '?'; };
       m.gw.forEach((q, i) => out.bramy.push({ i, do: mapName(q.to), x: q.x, y: q.y, obszarZywy: seenAt(q.x, q.y) }));
       const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; })); Object.keys(sp).forEach(k => out.respy.push({ xy: k, obszarZywy: seenAt(sp[k][0], sp[k][1]) }));
