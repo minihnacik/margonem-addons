@@ -889,6 +889,11 @@
       return JSON.stringify({ maps: ids.length, kb: Math.round(JSON.stringify(Object.keys(db.geo).map(k => db.geo[k].d)).length / 1024), podzielone: split });
     },
     geoLearn: () => { geoAt = 0; delete geoFresh[String(E().map.d.id)]; return learnGeo(); },
+    grid: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, col = e.map.col; blockedFn();   // zrzut siatki kolizji: . wolne (=v0), cyfra/litera = inna wartość kolizji, G przejście, S resp, @ bohater
+      const ch = {}; let nc = 0; const sym = v => ch[v] || (ch[v] = '#123456789abcdefghijklmnopqrstuvwxyz'[nc++] || '?'); const sp = {};
+      Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = 1; })); const gw = {}; m.gw.forEach(g => { gw[g.x + ',' + g.y] = 1; });
+      const rows = []; for (let y = 0; y < H; y++) { let r = ''; for (let x = 0; x < W; x++) { const k = x + ',' + y, v = col.check(x, y) | 0; r += (e.hero.d.x === x && e.hero.d.y === y) ? '@' : gw[k] ? 'G' : sp[k] ? 'S' : v === wf.v0 ? '.' : sym(v); } rows.push(r); }
+      return 'v0=' + wf.v0 + ' wartości=' + JSON.stringify(ch) + '\n' + rows.join('\n'); },
     areas: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, W = e.map.size.x, H = e.map.size.y, g = geoOf(id), out = { mapa: mapName(id), rozmiar: [W, H], nauczona: !!g, cg: m.cg || null, v0: wf.v0, bramy: [], respy: [] };   // żywe obszary mapy wg kolizji (porównaj z cg)
       const lab = {}; let nl = 0; const lbl = (x, y) => { const k = x + ',' + y; if (lab[k] !== undefined) return lab[k]; const f = field([x, y]); const L = String.fromCharCode(65 + nl++); lab[k] = L; for (let i = 0; i < f.length; i++) if (f[i] >= 0) lab['#' + i] = lab['#' + i] || L; return L; };
       const area = (x, y) => { if (lab['#' + (y * W + x)]) return lab['#' + (y * W + x)]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a >= 0 && b >= 0 && a < W && b < H && lab['#' + (b * W + a)]) return lab['#' + (b * W + a)]; } return null; };
