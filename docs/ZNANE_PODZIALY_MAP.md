@@ -7,7 +7,7 @@ Plan używa węzłów `mapa@obszar`. Przejścia danej mapy mają etykiety grup (
 | Niecka Xiuh Atl (1901) | dolne wyjścia do Oztotl Tzacua p.1 s.1 (→ Sucha Dolina) i s.2 (→ Płaskowyż Arpan) nie łączą się z górą | użytkownik (Tepeyollotl) |
 | Fortyfikacja p.5 (252) | wyjście na Fort Eder niedostępne od strony p.4 | użytkownik (Złodziej) |
 | Stary Kupiecki Trakt (2308) | wyjście z Ciemnicy Szubrawców s.3 → zamknięta kieszeń | użytkownik (Złodziej) |
-| Smocze Skalisko (3326) | lewa (x ≤ 45: Ruiny, Skały Umarłych, Jaskinia Sępa s.2) / prawa (Jaskinia Sępa s.1, Pustynia, Urwisko); łączy je tylko Jaskinia Sępa | użytkownik (Młody Smok) |
+| Smocze Skalisko (3326) | lewa (x ≤ 45: Ruiny, Skały Umarłych, Jaskinia Sępa s.2) / prawa (Jaskinia Sępa s.1, Pustynia, Urwisko, wyjście-NPC (58,63) → prawa część Skał Umarłych); łączy je tylko Jaskinia Sępa | użytkownik (Młody Smok) |
 | Skały Umarłych (3328) | lewa (Dolina Suchych Łez, Skalisko) / prawa (Pustynia zachód) | użytkownik (Młody Smok) |
 | Komnata Opętanych Dusz (3036) | góra: Korytarz Porzuconych Nadziei, Zachodni i Wschodni Tunel Jaźni; dół: Komnata Odnalezionych Skrytobójców, Korytarz Porzuconych Marzeń (granica y=30, potwierdzona `HHX.components()`) | użytkownik (Negthotep) |
 | Potępione Zamczysko (4048) | wyjście z Wieży Szlochów p.1 → zamknięta kieszeń | użytkownik (Widmo Triady) |
