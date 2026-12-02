@@ -40,7 +40,7 @@
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(CFG.KEY)) || {}; } catch (e) {}
   db.arr = stored.arr || {};
-  db.routes = Object.assign({ 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
+  db.routes = Object.assign({ 'Tepeyollotl': [1926,5687,5688,5689,5690,5691,5692,5693,5694,5693,5692,5691,5690,5689,5688,5687,1926,5696,5697,5698,5699,5700,5701,5702,5703,5704,5703,5702,5701,5700,5699,5698,5697,5696,1926,5677,5678,5679,5680,5681,5682,5683,5684,5683,5682,5681,5680,5679,5678,5677,1926,1901,5668,5667,5669,5670,5671,5670,5668,5666,5665,5664,1901], 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
   db.pen = stored.pen || {};                  // kary czasu (s) za przejście przez mapę tranzytem – ustawiane ręcznie: HHX.pen('nazwa', sekundy)
   db.checked = stored.checked || {};          // sprawdzone respy: 'heros|mapa|x,y' -> czas
   db.heroes = JSON.parse(JSON.stringify(HEROES_BASE));
@@ -174,6 +174,7 @@
     return bi < 0 ? defGroup(m) : String(m.cg[bi]);
   }
   const badGw = (db.badgw = stored.badgw || {}), badSess = {};      // zamknięte wejścia: trwałe (postać dochodziła do reszty przejść) i tylko na tę sesję                                                // przejścia, do których nie da się dojść po kolizjach (zamknięte wejścia) – ustalane na żywo, omijane przez planer
+  const gwStamp = { id: null, t: 0, n: {} };
   const gwKey = (mapId, g) => String(mapId) + ':' + g.x + ',' + g.y, isBad = (mapId, g) => !!(badGw[gwKey(mapId, g)] || badSess[gwKey(mapId, g)]);
   function liveLeg(mapId, a, g) {                                  // pierwszy odcinek z miejsca, w którym stoimy: prawdziwy marsz po kolizjach na żywo (−1 = nie da się dojść, null = brak danych)
     try { const e = E(); if (!e || String(e.map.d.id) !== String(mapId) || !a || a[0] !== (e.hero.d.x | 0) || a[1] !== (e.hero.d.y | 0)) return null;
@@ -729,7 +730,8 @@
     const gateOk = g => { try { if (g.x === hp[0] && g.y === hp[1]) return true; const W = e.map.size.x, H = e.map.size.y, f = field([hp[0] | 0, hp[1] | 0]);   // czy po kolizjach na żywo da się dojść do pola przy przejściu
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) return true; } return false; } catch (err) { return true; } };
     let gws = (curM ? curM.gw.filter((g, i) => lgrp == null || String(curM.cg[i]) === lgrp) : []).filter(g => String(g.to) === String(hop) && !isBad(cur, g));
-    const closed = gws.filter(g => !gateOk(g));
+    if (gwStamp.id !== String(cur)) { gwStamp.id = String(cur); gwStamp.t = Date.now(); gwStamp.n = {}; }
+    const closed = Date.now() - gwStamp.t < 5000 ? [] : gws.filter(g => { if (gateOk(g)) { delete gwStamp.n[gwKey(cur, g)]; return false; } const k = gwKey(cur, g); gwStamp.n[k] = (gwStamp.n[k] || 0) + 1; return gwStamp.n[k] >= 3; });   // dopiero 5 s po wejściu na mapę (kolizje bywają jeszcze nieaktualne) i po 3 potwierdzeniach z rzędu
     if (closed.length) { const okN = curM.gw.filter(gateOk).length; closed.forEach(g => { (okN >= 2 ? badGw : badSess)[gwKey(cur, g)] = 1; }); if (okN >= 2) save(); try { delete db.geo[cur]; learnGeo(); } catch (err) {} Object.keys(hopCache).forEach(k => delete hopCache[k]); gws = gws.filter(g => !closed.includes(g)); auto.replanned = null; if (active)  if (!gws.length) return { kind: 'off', txt: head + 'Wejście do ' + mapName(hop) + ' jest zablokowane kolizjami – przeliczam trasę.' }; }
     // szerokie wejście (kilka pól): jeśli właśnie wchodzimy na mapę i stoimy na polu prowadzącym DOKĄD IDZIEMY, weź inne pole tego wejścia;
     // jeśli sami weszliśmy na pole przejścia (auto.moved), zostań na nim i poczekaj na zmianę mapy – nie przeskakuj między polami
