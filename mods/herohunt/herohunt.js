@@ -41,6 +41,7 @@
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(CFG.KEY)) || {}; } catch (e) {}
   db.arr = stored.arr || {};
+  db.arrg = stored.arrg || {};                // miejsce lądowania osobno dla każdego przejścia: 'mapaZ:x,y' -> [x,y] (pary map mogą łączyć się kilkoma przejściami)
   db.routes = Object.assign({ 'Tepeyollotl': [5704,5703,5702,5701,5700,5699,5698,5697,5696,1926,5677,5678,5679,5680,5681,5682,5683,5684,5683,5682,5681,5680,5679,5678,5677,1926,5687,5688,5689,5690,5691,5692,5693,5694,5693,5692,5691,5690,5689,5688,5687,1926,1901,5668,5667,5669,5670,5671,5670,5668,5666,5665,5664,1901], 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
   db.pen = stored.pen || {};                  // kary czasu (s) za przejście przez mapę tranzytem – ustawiane ręcznie: HHX.pen('nazwa', sekundy)
   db.checked = stored.checked || {};          // sprawdzone respy: 'heros|mapa|x,y' -> czas
@@ -76,7 +77,7 @@
     try {
       const maps = {}; Object.keys(db.maps).forEach(k => { if (db.maps[k].L) maps[k] = db.maps[k]; });
       const heroes = {}; Object.keys(db.heroes).forEach(n => { if (!HEROES_BASE[n]) heroes[n] = db.heroes[n]; });
-      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, checked: db.checked, pen: db.pen, routes: db.routes }));
+      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, arrg: db.arrg, checked: db.checked, pen: db.pen, routes: db.routes }));
     } catch (e) {}
   }, 1500); };
   let arrCache = {};
@@ -136,6 +137,24 @@
     const m = db.maps[to], g = m && m.gw.find(g => g.to == from);
     return (arrCache[k] = g ? [g.x, g.y] : null);
   }
+  const gKey = (map, g) => map + ':' + g.x + ',' + g.y;
+  function pairOf(from, g) {                                       // przejście g (na mapie from) → { i: indeks przejścia docelowego w mapie g.to, pos: miejsce lądowania } albo null
+    const to = String(g.to), tm = db.maps[to], fm = db.maps[String(from)]; if (!tm) return null;
+    const c = []; tm.gw.forEach((h, i) => { if (String(h.to) === String(from)) c.push(i); }); if (!c.length) return null;
+    const near = (pos, list) => { let bi = -1, bd = Infinity; list.forEach(i => { const d = cheb(pos, [tm.gw[i].x, tm.gw[i].y]); if (d < bd) { bd = d; bi = i; } }); return bi; };
+    const mk = i => ({ i, pos: [tm.gw[i].x, tm.gw[i].y] });
+    if (c.length === 1) return mk(c[0]);
+    const k = db.arrg[gKey(from, g)];                              // zaobserwowane lądowanie przez to przejście
+    if (k) { const i = near(k, c); if (i >= 0) return mk(i); }
+    const back = c.filter(i => { const r = db.arrg[gKey(to, tm.gw[i])]; return r && cheb(r, [g.x, g.y]) <= 2; });   // z przeciwnej strony wiemy, że to przejście prowadzi tutaj
+    if (back.length === 1) return mk(back[0]);
+    if (fm) {                                                      // eliminacja: pozostałe przejścia tej mapy do „to” mają już swoje pary
+      const sib = fm.gw.filter(x => x !== g && String(x.to) === to), used = new Set();
+      sib.forEach(x => { const r = db.arrg[gKey(from, x)]; if (r) { const i = near(r, c); if (i >= 0) used.add(i); } else c.forEach(i => { const r2 = db.arrg[gKey(to, tm.gw[i])]; if (r2 && cheb(r2, [x.x, x.y]) <= 2) used.add(i); }); });
+      const rest = c.filter(i => !used.has(i)); if (rest.length === 1) return mk(rest[0]);
+    }
+    return null;                                                   // nie wiadomo, które – używamy dawnego zgadywania
+  }
   function Heap() { this.a = []; }
   Heap.prototype.push = function (t, v) {
     const a = this.a; a.push([t, v]); let i = a.length - 1;
@@ -168,8 +187,9 @@
     return l || defGroup(m);
   }
   const nk = n => (n.grp ? n.map + '@' + n.grp : String(n.map));    // klucz węzła grafu: mapa[@obszar]
-  function backGroup(toMap, fromMap) {                          // w którym obszarze mapy toMap lądujemy, wchodząc z fromMap
+  function backGroup(toMap, fromMap, g0) {                          // w którym obszarze mapy toMap lądujemy, wchodząc z fromMap
     const m = db.maps[toMap]; if (!hasCg(m)) return null;
+    const pr = g0 && pairOf(fromMap, g0); if (pr) return String(m.cg[pr.i]);
     const pos = arrival(fromMap, toMap); let bi = -1, bd = Infinity;
     m.gw.forEach((g, i) => { if (String(g.to) !== String(fromMap)) return; const d = pos ? cheb(pos, [g.x, g.y]) : 0; if (d < bd) { bd = d; bi = i; } });
     return bi < 0 ? defGroup(m) : String(m.cg[bi]);
@@ -201,13 +221,13 @@
         const g = m.gw[i];
         if (cg !== null && String(m.cg[i]) !== cg) continue;     // to przejście leży w innym obszarze mapy – nie da się do niego dojść
         if (isBad(cm, g)) continue;                        // zamknięte wejście (kolizje na żywo)
-        const to = String(g.to), tm = db.maps[to], tn = hasCg(tm) ? nodeOf(to, backGroup(to, cm)) : to;
+        const to = String(g.to), tm = db.maps[to], tn = hasCg(tm) ? nodeOf(to, backGroup(to, cm, g)) : to;
         if (g.lvl > lvl || done[tn]) continue;
         const pm = cur !== start && prev[cur] !== undefined ? mapOf(prev[cur]) : null;       // skąd weszliśmy – daje prawdziwą długość marszu po kolizjach
         const ll = pm === null && cur === start ? liveLeg(cm, best[cur].pos, g) : null; 
         const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : (ll >= 0 ? ll : null), walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
         const nt = best[cur].t + walk * CFG.SEC_PER_TILE + (g.key ? 30 : 0) + CFG.MAP_CHANGE_SEC + (cur !== start ? (db.pen[cm] || 0) : 0);   // przejścia z kluczem: dozwolone, ale z karą
-        if (!best[tn] || nt < best[tn].t) { best[tn] = { t: nt, pos: arrival(cm, to) }; prev[tn] = cur; heap.push(nt, tn); }
+        if (!best[tn] || nt < best[tn].t) { best[tn] = { t: nt, pos: (pairOf(cm, g) || {}).pos || arrival(cm, to) }; prev[tn] = cur; heap.push(nt, tn); }
       }
     }
     // alias: mapa z obszarami jest „celem” przez swój główny obszar
@@ -826,6 +846,7 @@
     if (id !== lastMap) {
       if (lastMap !== null) {
         db.arr[lastMap + '>' + id] = pos;
+        try { const lm = db.maps[String(lastMap)]; let bg = null, bd = 4; if (lm && lastPos) lm.gw.forEach(g => { if (String(g.to) === String(id)) { const d = cheb(lastPos, [g.x, g.y]); if (d < bd) { bd = d; bg = g; } } }); if (bg) { db.arrg[gKey(lastMap, bg)] = pos; save(); } } catch (err) {}
       }
       scanMap(); readItems(); lastMap = id; geoAt = Date.now() + 1500;
     } else if (++n % 8 === 0) { scanMap(); }
