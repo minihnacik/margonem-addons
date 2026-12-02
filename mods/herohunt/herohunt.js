@@ -277,7 +277,8 @@
     const cells = Object.keys(sp).map(k => sp[k]);
     const hit = (f, q) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = q[0] + dx, b = q[1] + dy; if (a >= 0 && b >= 0 && a < W && b < H && f[b * W + a] >= 0) return true; } return false; };
     let best = null, bs = -1;
-    c.forEach(q => { const f = field(q); let n = 0, edge = false; for (let i = 0; i < f.length; i++) if (f[i] >= 0) { n++; const px = i % W, py = (i / W) | 0; if (!px || !py || px === W - 1 || py === H - 1) edge = true; } let sc = 0; cells.forEach(t => { if (hit(f, t)) sc++; }); const v = sc * 1e10 + (edge ? 0 : 1) * 1e9 + n;     // 1) respy, 2) wnętrze mapy zamiast „pustki” za ścianą (sięga krawędzi mapy), 3) zasięg if (v > bs) { bs = v; best = q; } });
+    c.forEach(q => { const f = field(q); let n = 0, edge = false; for (let i = 0; i < f.length; i++) if (f[i] >= 0) { n++; const px = i % W, py = (i / W) | 0; if (!px || !py || px === W - 1 || py === H - 1) edge = true; } let sc = 0; cells.forEach(t => { if (hit(f, t)) sc++; }); const v = sc * 1e10 + (edge ? 0 : 1) * 1e9 + n;     // kolejność: respy, wnętrze mapy (nie pustka sięgająca krawędzi), zasięg
+    if (v > bs) { bs = v; best = q; } });
     return best;
   }
   const geoFresh = {};
