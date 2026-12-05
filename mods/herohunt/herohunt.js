@@ -80,7 +80,7 @@
   }, 1500); };
   let arrCache = {};
   const E = () => window.Engine;
-  const ready = () => { const e = E(); return e && e.hero && e.hero.d && e.map && e.map.d && e.map.gateways && e.npcs && e.items; };
+  const ready = () => { const e = E(); return e && e.hero && e.hero.d && e.hero.d.lvl > 0 && e.map && e.map.d && e.map.gateways && e.npcs && e.items; };
   const parseStat = (str) => {
     const o = {};
     String(str || '').split(';').forEach(p => { if (!p) return; const i = p.indexOf('='); o[i < 0 ? p : p.slice(0, i)] = i < 0 ? '' : p.slice(i + 1); });
@@ -303,18 +303,38 @@
     try { Object.keys(hopCache).forEach(k => delete hopCache[k]); } catch (err) {}
   }
   Object.keys(db.geo).forEach(k => { try { applyGeo(k); } catch (err) { console.warn('[HeroHunt] applyGeo', k, err); } });     // obszary z zapisanej geometrii obowiązują od startu (dawniej ten krok wywalał się po cichu przed zdefiniowaniem gwSig)
-  function bestStart(x, y) {                                       // pole startowe przy punkcie: sąsiad, z którego dosięgniemy najwięcej respów (potem: największy zasięg)
-    const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [], id = String(e.map.d.id);   // przejście leży na linii kolizji: z jednej strony jest wnętrze mapy, z drugiej pole poza nią – liczą się respy
+  function compInfo() {                                            // jedno etykietowanie obszarów mapy (zamiast osobnego BFS dla każdego kandydata) – tańsze na słabszych komputerach
+    const e = E(), id = String(e.map.d.id), W = e.map.size.x, H = e.map.size.y, bl = blockedFn();
+    const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; }));
+    const spk = Object.keys(sp).sort().join(';');
+    if (wf.ci && wf.ci.spk === spk) return wf.ci;
+    const lab = new Int32Array(W * H).fill(-1), q = new Int32Array(W * H), size = [], edge = [], hits = []; let n = 0;
+    for (let i0 = 0; i0 < W * H; i0++) {
+      if (lab[i0] >= 0 || bl(i0 % W, (i0 / W) | 0)) continue;
+      let qh = 0, qt = 0, sz = 0, ed_ = false; lab[i0] = n; q[qt++] = i0;
+      while (qh < qt) {
+        const c = q[qh++], cx = c % W, cy = (c / W) | 0; sz++; if (!cx || !cy || cx === W - 1 || cy === H - 1) ed_ = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue; const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H || lab[ny * W + nx] >= 0 || bl(nx, ny)) continue;
+          if (dx && dy && bl(cx + dx, cy) && bl(cx, cy + dy)) continue;
+          lab[ny * W + nx] = n; q[qt++] = ny * W + nx;
+        }
+      }
+      size.push(sz); edge.push(ed_); hits.push(0); n++;
+    }
+    Object.keys(sp).forEach(k => { const t = sp[k], seen = {}; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = t[0] + dx, b = t[1] + dy; if (a >= 0 && b >= 0 && a < W && b < H) { const l = lab[b * W + a]; if (l >= 0 && !seen[l]) { seen[l] = 1; hits[l]++; } } } });
+    return (wf.ci = { spk, lab, size, edge, hits });
+  }
+  function bestStart(x, y) {                                       // pole startowe przy punkcie: sąsiad, z którego dosięgniemy najwięcej respów (potem: wnętrze mapy, potem zasięg)
+    const e = E(), W = e.map.size.x, H = e.map.size.y, bl = blockedFn(), c = [];   // przejście leży na linii kolizji: z jednej strony jest wnętrze mapy, z drugiej pole poza nią – liczą się respy
     if (x >= 0 && y >= 0 && x < W && y < H && !bl(x, y)) c.push([x, y]);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if ((dx || dy) && a >= 0 && b >= 0 && a < W && b < H && !bl(a, b)) c.push([a, b]); }
     if (c.length < 2) return c[0] || null;
-    const sp = {}; Object.values(db.heroes).forEach(h => ((h.spots && h.spots[id]) || []).forEach(q => { sp[q[0] + ',' + q[1]] = q; }));
-    const cells = Object.keys(sp).map(k => sp[k]);
-    const hit = (f, q) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = q[0] + dx, b = q[1] + dy; if (a >= 0 && b >= 0 && a < W && b < H && f[b * W + a] >= 0) return true; } return false; };
+    const ci = compInfo();
     let best = null, bs = -1;
-    c.forEach(q => { const f = field(q); let n = 0, edge = false; for (let i = 0; i < f.length; i++) if (f[i] >= 0) { n++; const px = i % W, py = (i / W) | 0; if (!px || !py || px === W - 1 || py === H - 1) edge = true; } let sc = 0; cells.forEach(t => { if (hit(f, t)) sc++; }); const v = sc * 1e10 + (edge ? 0 : 1) * 1e9 + n;     // kolejność: respy, wnętrze mapy (nie pustka sięgająca krawędzi), zasięg
-    if (v > bs) { bs = v; best = q; } });
-    return best;
+    c.forEach(q => { const l = ci.lab[q[1] * W + q[0]]; if (l < 0) return; const v = ci.hits[l] * 1e10 + (ci.edge[l] ? 0 : 1) * 1e9 + ci.size[l]; if (v > bs) { bs = v; best = q; } });
+    return best || c[0];
   }
   const geoFresh = {};
   function learnGeo() {                                             // z kolizji bieżącej mapy: odległości marszu między przejściami i respami + rozłączne obszary
@@ -345,7 +365,7 @@
     const sl = {}; spots.forEach((k, si) => { for (let i = 0; i < n; i++) if (D[i * T + n + si] >= 0) { sl[k] = c[i]; break; } });
     try { const orph = spots.filter(k => !(k in sl)); if (orph.length) console.warn('[HeroHunt] ' + mapName(id) + ': respy bez dojścia z żadnego przejścia: ' + orph.join(' ') + ' – wklej HHX.grid() i HHX.areas()'); } catch (err) {}
     db.geo[id] = { v: GEOVER, n, sig: gwSig(m), sp: spots, d: encD(D), D, c, sl, w: W, h: H };
-    applyGeo(id); saveGeo(); return true;
+    applyGeo(id); saveGeo(); wf.fields = {}; return true;     // pola odległości z uczenia nie są już potrzebne (oszczędza pamięć)
   }
   const gwIdx = (m, pos, from) => {                                // indeks przejścia: dokładnie na polu, a przy podanej mapie źródłowej – najbliższe przejście prowadzące do niej
     if (!pos) return -1; let bi = -1, bd = Infinity;
@@ -374,7 +394,7 @@
     if (wf.map !== id) {
       const gw = new Set(((db.maps[String(id)] || {}).gw || []).map(g => g.x + ',' + g.y));
       const v = col.check(hx, hy) | 0;
-      wf = { map: id, fields: {}, gw, v0: gw.has(hx + ',' + hy) ? 0 : v };      // pole przejścia może mieć inną wartość kolizji – nie kalibruj na nim
+      wf = { map: id, fields: {}, ci: null, gw, v0: gw.has(hx + ',' + hy) ? 0 : v };      // pole przejścia może mieć inną wartość kolizji – nie kalibruj na nim
     }
     return (x, y) => wf.gw.has(x + ',' + y) || (col.check(x, y) | 0) !== wf.v0;     // pole przejścia = zmiana mapy, więc nie wolno go zahaczać po drodze
   }
@@ -562,10 +582,11 @@
   const el = (tag, text, fn, css) => { const n = document.createElement(tag); if (text) n.textContent = text; if (fn) n.onclick = fn; if (css) n.style.cssText = css; return n; };
   const mapName = (id) => (db.maps[id] && db.maps[id].name) || ('mapa #' + id);
 
+  let listLvl = null;
   function renderList() {
     viewHero = null;
     body.textContent = '';
-    const lvl = E().hero.d.lvl, eff = Math.min(lvl, CFG.LVL_CAP), lo = eff >= CFG.LVL_CAP ? CFG.TOP_FROM : eff - CFG.LVL_DOWN;
+    const lvl = E().hero.d.lvl; listLvl = lvl; const eff = Math.min(lvl, CFG.LVL_CAP), lo = eff >= CFG.LVL_CAP ? CFG.TOP_FROM : eff - CFG.LVL_DOWN;
     const list = Object.entries(db.heroes)
       .filter(([, h]) => !h.lvl || (h.lvl <= eff + CFG.LVL_UP && h.lvl >= lo))
       .sort((a, b) => (a[1].lvl || 0) - (b[1].lvl || 0));
@@ -889,6 +910,7 @@
   let geoAt = 0;
   function tick() {
     if (!ready()) return;
+    try { if (body && !active && !viewHero && listLvl !== E().hero.d.lvl) renderList(); } catch (err) {}      // poziom postaci doczytał się już po zbudowaniu listy (wolny komputer)
     const e = E(), id = e.map.d.id, pos = [e.hero.d.x, e.hero.d.y];
     if (id !== lastMap) {
       if (lastMap !== null) {
@@ -902,7 +924,7 @@
     updateNext();
   }
   function startHH() {
-    const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); setInterval(tick, CFG.TICK_MS); } }, 500);
+    const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
     window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.5', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
