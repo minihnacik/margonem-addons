@@ -93,4 +93,13 @@ ok(L.pickTarget({ type: 'priority' }, 'self', stS) === lowMe, 'cel: gracz');
 // log: kto rzucił Szadź (źródła efektu)
 { const casts = []; L.parseLog(['151759=100.00;-270804=99.80;tspell=Szadź;skillId=123;allslow_per=14', '77=100.00;-270804=99.80;tspell=Szadź;skillId=123;allslow_per=14', '-270804=99.80;151759=99.54;+dmgc=5388'], { isEnemy: id => id === '-270804', onCast: c => casts.push(c) });
   ok(casts.length === 2 && casts[0].caster === '151759' && casts[1].caster === '77' && casts[0].all && casts[0].skill === '123', 'log: źródła Szadzi – mój rzut i rzut drugiego maga rozróżnione'); }
+// przygotowywany atak wroga (pole super_cast z gry: {name, turn, total_turns})
+{ const p = L.prepOf({ super_cast: { name: 'Kamienne zdeptanie', turn: 2, total_turns: 3 } });
+  ok(p && p.name === 'Kamienne zdeptanie' && p.phase === 67, 'super_cast 2/3 → przygotowuje, faza 67%');
+  ok(L.prepOf({ super_cast: null }) === null && L.prepOf({}) === null, 'brak super_cast → nie przygotowuje');
+  const boss = W({ id: 70, name: 'Barbatos', prof: 'w', preparing: p }), st2 = { me, allies: [me], enemies: [boss, e1] };
+  ok(L.condMet({ type: 'preparing', group: 'enemy' }, st2), 'warunek „przygotowuje atak” spełniony');
+  ok(L.condMet({ type: 'preparing', group: 'enemy', attack: 'Kamienne zdeptanie' }, st2) && !L.condMet({ type: 'preparing', group: 'enemy', attack: 'Inny' }, st2), 'warunek z nazwą ataku');
+  ok(!L.condMet({ type: 'preparing', group: 'enemy' }, { me, allies: [me], enemies: [e1] }), 'brak przygotowania → warunek nie');
+  ok((L.pickTarget({ type: 'interrupt' }, 'enemy', st2) || {}).id === 70, 'cel „przerwij atak” wybiera przygotowującego'); }
 console.log(fail ? fail + ' BŁĘDÓW' : 'wszystko OK'); process.exit(fail ? 1 : 0);

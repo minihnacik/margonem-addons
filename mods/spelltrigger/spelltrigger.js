@@ -128,7 +128,7 @@
       else { prev = null; const t = /txt=(.+?) - utrata tury/.exec(line); if (t && ctx.onTurn) { const id = ctx.idByName && ctx.idByName(t[1]); if (id != null) ctx.onTurn(id); } } });
   }
   function enemyActions(lines, isEnemy, idByName) { const out = {}; parseLog(lines, { isEnemy, idByName, onTurn: id => { out[id] = (out[id] || 0) + 1; } }); return out; }
-  const Logic = { PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue, enemyActions, parseLog };
+  const Logic = { prepOf: w => prepOf(w), PROFS, EFFECTS, COND_TYPES, TARGET_TYPES, condMet, condOk, markCast, pickTarget, chooseFromSet, newMem, recordUse, nextFromQueue, enemyActions, parseLog };
 
   // =============== 2. ADAPTER SILNIKA (do kalibracji) ===============
   const E = () => window.Engine;
@@ -138,6 +138,11 @@
   // 0 Głęboka rana, 1 Zranienie, 2 Krytyczna głęboka rana, 3 Zatrucie, 4 Podpalenie, 5 Spowolnienie, 6 Przyspieszenie, 7 Odmrożenie, 8 Porażenie.
   // Pozostałe efekty (stun, glare, curse, distract, prepare, combination, beast_mark, heal_*, res_shield, holy_touch) NIE są w tej masce – brak odczytu.
   const BUFF_BITS = ['deep_wound', 'wound', 'crit_deep_wound', 'poison', 'burn', 'slow', 'haste', 'thaw', 'shock'];
+  function prepOf(w) {                                                                    // przygotowywany atak wroga: gra trzyma go w polu super_cast {name, turn, total_turns} (null poza przygotowaniem)
+    const sc = w && w.super_cast; if (!sc || !sc.name) return null;
+    const total = +sc.total_turns || 0, turn = +sc.turn || 0;
+    return { name: String(sc.name), turn, total, phase: total ? Math.min(100, Math.round(100 * turn / total)) : 0 };
+  }
   function decodeBuffs(mask) {
     if (mask && typeof mask === 'object') return mask;                                    // już obiekt {klucz: ile}
     const o = {}, m = +mask || 0; for (let c = 0; c < BUFF_BITS.length; c++) if (m >> c & 1) o[BUFF_BITS[c]] = 1; return o;
@@ -152,7 +157,7 @@
         if (hpp != null && hpp <= 1 && !Number.isInteger(hpp)) hpp *= 100;
         return { id: w.id != null ? w.id : k, name: w.name, ally: w.team === myteam, prof: String(w.prof || '').toLowerCase(), lvl: +w.lvl || 0, npc: !!w.npc,
           hp: hpp != null ? hpp : (w.hp != null ? +w.hp : 100), mana: pct(w.mana, w.mana0), energy: pct(w.energy, w.energy0),
-          turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, src: adapter.src[String(w.id != null ? w.id : k)] || [], effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: null, alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
+          turns: adapter.turnOf[String(w.id != null ? w.id : k)] || 0, src: adapter.src[String(w.id != null ? w.id : k)] || [], effects: decodeBuffs(w.buffs), buffMask: typeof w.buffs === 'number' ? w.buffs : null, armorBroken: !!(w.ac && w.ac.destroyed), combo: 0, disabled: false, preparing: prepOf(w), alive: typeof w.hasZeroHpp === 'function' ? !w.hasZeroHpp() : true, _raw: w }; });
       const hid = String(get(e, 'hero.d.id')); const me = arr.find(w => { try { return w._raw.isHero(); } catch (err) { return false; } }) || arr.find(w => String(w.id) === hid || String(w._raw.originalId) === hid) || null;
       if (me) { try { me.combo = +b.getComboPoints() || 0; } catch (err) {} }
       return { allies: arr.filter(w => w.ally && w.alive), enemies: arr.filter(w => !w.ally && w.alive), me, myTurn: this.cfg.turnFn ? !!this.cfg.turnFn(b, me) : false, turn: b.turn };
