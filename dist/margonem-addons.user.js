@@ -1370,7 +1370,7 @@ try {
       let en = 0, mn = 0; String(sk.cost || '').replace(/(\d+)\s*([em])/g, (m, n, t) => { if (t === 'e') en += +n; else mn += +n; });
       if (en > (+b.heroEnergy || 0)) return 'za mało energii (' + en + ' > ' + b.heroEnergy + ')';
       if (mn > (+b.heroMana || 0)) return 'za mało many (' + mn + ' > ' + b.heroMana + ')';
-      if (target && (+sk.attr & 2)) { const me = this.read().me; if (me && target._raw && !target.ally && !(target._raw.y - me._raw.y < 2)) return 'cel za daleko'; }
+      if (id !== '-2' && target && (+sk.attr & 2)) { const me = this.read().me; if (me && target._raw && !target.ally && !(target._raw.y - me._raw.y < 2)) return 'cel za daleko'; }
       return 'ok';
     },
     last: null,
