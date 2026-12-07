@@ -33,6 +33,7 @@
   const pool = (state, group) => alive(group === 'self' ? (state.me ? [state.me] : []) : group === 'ally' ? state.allies : group === 'enemy' ? state.enemies : state.allies.concat(state.enemies));   // self = postać gracza
   const num = (v, d) => (v === undefined || v === null || v === '' || isNaN(+v) ? d : +v);
 
+  const canInterrupt = w => !!(w && w.preparing && !(+w.preparing.phase >= 100));          // przygotowuje atak i nie jest jeszcze załadowany na 100%
   function condMet(cond, state, rnd) {                         // cond: { type, group:'ally|enemy|all', pct, min, effect, armor, value, attack, profs, count }
     const c = cond || { type: 'none' }, min = num(c.min, 1), ws = pool(state, c.group || 'enemy'), pct = num(c.pct, 0);
     const cnt = f => ws.filter(f).length;
@@ -46,7 +47,7 @@
       case 'armor': return cnt(w => !!w.armorBroken === (c.armor !== false && c.armor !== 'false' && c.armor !== 0)) >= min;
       case 'combo': return cnt(w => num(w.combo, 0) >= num(c.value, 1)) >= min;
       case 'disabled': return cnt(w => !!w.disabled) >= min;
-      case 'preparing': return cnt(w => w.preparing && (c.attack ? w.preparing.name === c.attack : w.preparing.phase !== 100)) >= 1;
+      case 'preparing': return cnt(w => canInterrupt(w) && (!c.attack || w.preparing.name === c.attack)) >= 1;      // atak załadowany w 100% nie da się już przerwać
       case 'has_prof': { const n = cnt(w => !c.profs || c.profs.includes(w.prof)); return n >= num(c.count, 1); }
       case 'no_prof': { const n = cnt(w => !c.profs || c.profs.includes(w.prof)); return n < num(c.count, 1); }
     }
@@ -68,7 +69,7 @@
       case 'lvl_max': return by(() => true, (a, b) => b.lvl - a.lvl);
       case 'id': return ws.find(w => String(w.id) === String(m.id)) || null;
       case 'name': return ws.find(w => (w.name || '').toLowerCase() === String(m.name || '').toLowerCase()) || null;
-      case 'interrupt': return ws.find(w => w.preparing) || ws[0] || null;
+      case 'interrupt': return ws.find(canInterrupt) || ws[0] || null;
     }
     return null;
   }
