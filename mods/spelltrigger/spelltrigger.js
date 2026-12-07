@@ -184,6 +184,7 @@
     can(skill, target) { return this.canWhy(skill, target) === 'ok'; },
     canWhy(skill, target) {                                                               // 'ok' albo powód odrzucenia (koszt, cooldown gry, wyłączona, zasięg)
       const e = E(), b = get(e, 'battle'); if (!b) return 'brak walki'; const id = String(skill);
+      if (id === '-2') { try { const rd = this.read(), me = rd.me; if (me && me._raw && rd.enemies.some(x => x._raw && !(x._raw.y - me._raw.y >= 2))) return 'krok zbędny – wróg jest już w zasięgu walki wręcz'; } catch (err) {} }
       if (id === '-1' && target && target.ally) return 'zwykły atak działa tylko na wroga (w ruchu ustawiono cel: gracz/sojusznik)';
       if (this.cdLeft(id) > 0) return 'cooldown gry (zostało ' + this.cdLeft(id) + ' ruchów)';
       try { if (typeof b.checkDisabled === 'function' && b.checkDisabled(id)) return 'umiejętność wyłączona w walce'; } catch (err) {}
