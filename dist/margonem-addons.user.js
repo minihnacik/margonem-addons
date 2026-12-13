@@ -1917,9 +1917,10 @@ try {
       if (el >= w[1]) return { s: 'up', left: 0 }; if (el >= w[0]) return { s: 'soon', left: Math.round(w[1] - el) }; return { s: 'down', left: Math.round(w[0] - el) };
     },
     // timery z okna Lootloga w grze: kafelki [data-shared-context-menu-key="nyras-timer_<npcId>:<nazwa>"] z czasem HH:MM:SS (ujemny = po terminie) i licznikiem graczy na mapie
-    parseTimerTiles(tiles) {                                                      // tiles: [{key, text, players}]
+    parseTimerTiles(tiles) {                                                      // tiles: [{key, text, players, cls}]; kolor: biały = przed oknem, pomarańczowy = okno otwarte, czerwony/ujemny = po oknie
       const out = {}; (tiles || []).forEach(t => { const k = /-timer_(\d+):/.exec(t.key || ''), tm = /(-?)(\d+):(\d\d):(\d\d)\s*$/.exec(t.text || ''); if (!k || !tm) return;
-        const sec = (+tm[2] * 3600 + +tm[3] * 60 + +tm[4]) * (tm[1] ? -1 : 1); out[k[1]] = { sec, players: t.players | 0 }; }); return out; },
+        const sec = (+tm[2] * 3600 + +tm[3] * 60 + +tm[4]) * (tm[1] ? -1 : 1), c = t.cls || '', state = (tm[1] || /text-red/.test(c)) ? 'over' : /text-orange/.test(c) ? 'window' : 'before';
+        out[k[1]] = { sec, state, players: t.players | 0 }; }); return out; },
     // timery Lootloga: GET api.lootlog.pl/guilds/:guildId/timers?world=nyras -> [{world, npc:{name,lvl,type}, minSpawnTime, maxSpawnTime}]
     parseTimers(json, mon) { const a = Array.isArray(json) ? json : []; const r = a.find(x => x && x.npc && x.npc.name === mon[1]); if (!r) return null; const mn = Date.parse(r.minSpawnTime), mx = Date.parse(r.maxSpawnTime); return isNaN(mn) ? null : { min: mn, max: isNaN(mx) ? mn : mx }; },
     // lootlog: ogólny parser – akceptuje tablicę wpisów lub obiekt {entries|data|items:[…]}; wpis ma pole z nazwą/ID potwora i czas
@@ -1958,9 +1959,9 @@ try {
   // =============== LOOTLOG (okno Timery w grze) ===============
   function readTimerTiles() {                                                         // odczyt okna „Timery” Lootloga z DOM gry (świat w kluczu, np. nyras-timer_63628:zorin)
     const tiles = [...document.querySelectorAll('[data-shared-context-menu-key*="-timer_"]')].map(n => { const pl = n.querySelector('[aria-label*="gracz"]');
-      return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0 }; });
+      const sp = n.querySelector('span[id]'); return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0, cls: sp ? String(sp.className) : '' }; });
     const d = Logic.parseTimerTiles(tiles), t = now(); S.dom = S.dom || {}; S.kills = S.kills || {};
-    Object.keys(d).forEach(id => { const pv = S.dom[id]; if (pv && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45) S.kills[id] = t; });          // timer skoczył w górę = ktoś zabił potwora (zapisujemy czas zabicia) Object.keys(d).forEach(id => { S.dom[id] = { at: t, sec: d[id].sec, players: d[id].players }; }); return Object.keys(d).length;
+    Object.keys(d).forEach(id => { const pv = S.dom[id]; if (pv && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) S.kills[id] = t; });          // timer skoczył w górę = ktoś zabił potwora (zapisujemy czas zabicia) Object.keys(d).forEach(id => { S.dom[id] = { at: t, sec: d[id].sec, state: d[id].state, players: d[id].players }; }); return Object.keys(d).length;
   }
   // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity
   const someoneFighting = async mon => { const dm = S.dom && S.dom[mon[0]]; return !!(dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])); };   // ktoś z Lootlogiem stoi na mapie potwora
@@ -2034,7 +2035,9 @@ try {
   const cfgOf = id => S.sel[id] || null;
   function statusOf(m) {
     const dm = S.dom && S.dom[m[0]], t = now();                                                  // okno Lootloga w grze (odczyt < 15 s temu) ma pierwszeństwo
-    if (dm && t - dm.at < 15000) { const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'up', left: 0 } : r <= 30 ? { s: 'soon', left: r } : { s: 'down', left: r }; }
+    if (dm && t - dm.at < 15000) {                                                                  // biały = przed oknem (odliczanie do otwarcia), pomarańczowy = okno otwarte, czerwony = po oknie
+      if (dm.state === 'window' || dm.state === 'over') return { s: 'up', left: 0 };
+      const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'up', left: 0 } : { s: 'down', left: r }; }
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
   const imminent = r => r.st.s === 'up' || r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)

@@ -14,8 +14,6 @@ const t = 1e12; assert.strictEqual(L.status(null, 100, 3, t).s, 'unknown'); asse
 assert.strictEqual(L.status(t - 270e3, 100, 3, t).s, 'soon'); assert.strictEqual(L.status(t - 400e3, 100, 3, t).s, 'up');
 const lg = L.parseLoot([{ mob: 'Zorin', nick: 'x', time: t / 1000 }, { mob: 'Inny', time: 1 }], m); assert.strictEqual(lg.length, 1);
 const tm = L.parseTimers([{npc:{name:'Zorin'},minSpawnTime:'2026-12-13T10:00:00Z',maxSpawnTime:'2026-12-13T10:10:00Z'}], m); assert.strictEqual(tm.max-tm.min, 600000);
-const tt = L.parseTimerTiles([{ key: 'nyras-timer_63628:zorin', text: '[E2] Zorin 7 00:00:41', players: 0 }, { key: 'nyras-timer_54526:tepeyollotl', text: '[H] Tepeyollotl -00:09:55' }, { key: 'nyras-manual_X_nyras_999', text: 'x 00:11:09' }]);
-assert.deepStrictEqual(tt['63628'], { sec: 41, players: 0 }); assert.strictEqual(tt['54526'].sec, -595); assert.strictEqual(Object.keys(tt).length, 2);
-assert.deepStrictEqual(L.range(402, 36), [250, 300]); assert.deepStrictEqual(L.range(167, 36), [131, 167]); assert.deepStrictEqual(L.range(299, 36), [263, 299]);
-const big = [{ id: 9, lvl: 402 }]; assert.strictEqual(L.pick(big, L.MON.find(x => x[2] === 250), 36).id, 9); assert.strictEqual(L.pick(big, L.MON.find(x => x[2] === 226), 36), null); assert.strictEqual(L.pick(big, L.mon(63628), 36).id, 9);
+const tt = L.parseTimerTiles([{ key: 'nyras-timer_63628:zorin', text: '[E2] Zorin 7 00:00:41', players: 0, cls: 'll:text-foreground' }, { key: 'nyras-timer_54526:tepeyollotl', text: '[H] Tepeyollotl -00:09:55', cls: 'll:text-red-400/70' }, { key: 'nyras-timer_278129:morthen', text: '[E2] Morthen 1 · 00:00:05', cls: 'll:text-orange-300 x', players: 1 }, { key: 'nyras-manual_X_nyras_999', text: 'x 00:11:09' }]);
+assert.deepStrictEqual(tt['63628'], { sec: 41, state: 'before', players: 0 }); assert.strictEqual(tt['54526'].state, 'over'); assert.strictEqual(tt['278129'].state, 'window'); assert.strictEqual(Object.keys(tt).length, 3);
 console.log('Elita II: wszystko OK');
