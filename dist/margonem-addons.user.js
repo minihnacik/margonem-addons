@@ -2061,8 +2061,9 @@ try {
     const dm = S.dom && S.dom[m[0]], t = now();                                                  // okno Lootloga w grze (odczyt < 15 s temu) ma pierwszeństwo
     if (dm && t - dm.at < 15000 && S.ign && S.ign[m[0]]) { if (dm.state === 'before') delete S.ign[m[0]]; }   // timer znów odlicza (prawdziwe zabicie) – wracamy do odczytu z okna
     if (dm && t - dm.at < 15000 && !(S.ign && S.ign[m[0]])) {                                       // biały = przed oknem (odliczanie do otwarcia), pomarańczowy = okno otwarte, czerwony = po oknie
-      if (dm.state === 'window' || dm.state === 'over') return { s: 'up', left: 0 };
-      const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'up', left: 0 } : { s: 'down', left: r }; }
+      if (dm.state === 'window') return { s: 'soon', left: 0 };                                    // okno otwarte (pomarańczowy)
+      if (dm.state === 'over') return { s: 'up', left: 0 };                                       // po maks. czasie (czerwony) – stoi albo ktoś go zbił bez naszej wiedzy
+      const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'soon', left: 0 } : { s: 'down', left: r }; }
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
   // czy potwór ma już za sobą maksymalny czas respawnu (powinien stać, a go nie ma → ktoś go zbił bez naszej wiedzy)
   function pastMax(m) {
@@ -2079,11 +2080,11 @@ try {
     S.kills[m[0]] = n; S.ign = S.ign || {}; S.ign[m[0]] = 1; S.job = null; save();
     log(m[1] + ': nie ma go po maks. czasie respawnu – zapisuję zabicie w chwili min. respawnu, następne okno za ' + Math.max(0, Math.round((n + w[0] * 1000 - t) / 1000)) + ' s'); return true;
   }
-  const imminent = r => r.st.s === 'up' || r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
+  const imminent = r => r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
-    const rank = r => imminent(r) ? 0 : r.st.s === 'unknown' ? 1 : 2;          // okno respawnu > brak timera (czekamy na miejscu) > odliczanie
+    const rank = r => imminent(r) ? 0 : r.st.s === 'unknown' ? 1 : r.st.s === 'up' ? 2 : 3;   // okno otwarte/zaraz > brak timera (pilnujemy, bo wrogi gracz zabierze wiedzę) > po maks. czasie > odliczanie
     const key = r => r.st.s === 'unknown' ? 0 : (r.st.left || 0);                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
     return rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
@@ -2104,7 +2105,7 @@ try {
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
-        if (!cand) { cand = plan().find(r => r.c && r.st.s === 'unknown') || plan().find(r => r.c && r.st.s === 'down'); wait = !!cand; }
+        if (!cand) { cand = plan().find(r => r.c); wait = !!cand && cand.st.s !== 'up'; }
         else if (cand.st.s === 'down') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + 120000; save(); return; }
