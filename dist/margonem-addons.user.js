@@ -2066,8 +2066,7 @@ try {
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
     top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Poznaj postacie', () => { S.scan = { on: true, tries: {}, at: 0 }; S.auto = true; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
-    const mode = el('select'); [['lowest', 'najniższa wystarczająca'], ['highest', 'najwyższy lvl']].forEach(o => { const p = el('option', o[1]); p.value = o[0]; if (S.mode === o[0]) p.selected = true; mode.appendChild(p); }); mode.onchange = () => { S.mode = mode.value; save(); };
-    top.append(el('span', 'mnożnik respawnu'), mult, mode); root.appendChild(top);
+    top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie konta (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak – zaloguj się kolejno na postacie'), null, 'margin-bottom:6px;color:#aab'));
     const pl = plan();
     if (S.job) root.appendChild(el('div', 'Zadanie: ' + (Logic.mon(S.job.mon) || [])[1] + ' • etap: ' + S.job.stage + ' • ' + ((S.chars[S.job.char] || {}).nick || S.job.char), null, 'color:#7fd;margin-bottom:6px'));
