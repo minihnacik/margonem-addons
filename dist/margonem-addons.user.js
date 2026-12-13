@@ -1925,7 +1925,8 @@ try {
   const log = (...a) => { console.log('[Elita2]', ...a); if (logEl) logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 7).join('\n'); };
   let logEl = null;
 
-  function readMe() {                                          // zapisz bieżącą postać (konto poznajemy kolejno, przy każdym zalogowaniu)
+  function readMe() {
+    if (!onWorld()) return null;                                          // zapisz bieżącą postać (konto poznajemy kolejno, przy każdym zalogowaniu)
     const e = E(); if (!e || !e.hero || !e.hero.d || !(e.hero.d.lvl > 0)) return null;
     const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); try { learnAvatar(); } catch (err) {} return c;
   }
@@ -1966,7 +1967,9 @@ try {
     const dis = avatars().filter(a => a.disabled), id = me(); if (!id) return;
     if (dis.length === 1) { S.avatar = S.avatar || {}; S.avatar[id] = dis[0].tip; }
   }
+  const WORLD = 'nyras', onWorld = () => typeof location !== 'undefined' && location.hostname.split('.')[0] === WORLD;      // moduł działa tylko na świecie Nyras
   function clickAvatar(tip) {
+    if (!S.relogOk) return 'przelogowanie WYŁĄCZONE do czasu skalibrowania, które awatary należą do Nyras (wklej wynik Elita2.probe2())';
     const a = avatars().find(x => x.tip === String(tip)); if (!a) return 'brak awatara ' + tip + ' (lista postaci niewidoczna?)'; if (a.disabled) return 'to bieżąca postać';
     ['mousedown', 'mouseup', 'click'].forEach(t => a.el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }))); return 'kliknięto awatar ' + tip;
   }
