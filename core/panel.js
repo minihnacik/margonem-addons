@@ -17,7 +17,7 @@
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const el = (tag, text, onClick, css) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (onClick) n.addEventListener('click', onClick); if (css) n.style.cssText = css; return n; };
 
-  const ui = Object.assign({ x: 60, y: 60, open: false, tab: 'mods', bx: null, by: null }, read(LS_UI, {}));
+  const ui = Object.assign({ x: 60, y: 60, w: 260, h: 0, open: false, tab: 'mods', bx: null, by: null }, read(LS_UI, {}));
   const state = Object.assign({ enabled: {} }, read(LS_STATE, {}));
   const saveUI = () => write(LS_UI, ui), saveState = () => write(LS_STATE, state);
   const modules = [];                                   // { def, container, tabBtn, started }
@@ -56,6 +56,8 @@
     box.style.display = ui.open ? 'flex' : 'none';
     box.style.left = Math.max(0, Math.min(ui.x, window.innerWidth - 80)) + 'px';
     box.style.top = Math.max(0, Math.min(ui.y, window.innerHeight - 40)) + 'px';
+    box.style.width = Math.max(220, Math.min(ui.w || 260, window.innerWidth - 10)) + 'px';
+    if (ui.h) { box.style.height = Math.max(120, Math.min(ui.h, window.innerHeight - 10)) + 'px'; box.style.maxHeight = 'none'; } else { box.style.height = ''; box.style.maxHeight = '60vh'; }
     if (widget) widget.style.outline = ui.open ? '2px solid #6fd' : '';
   }
   function renderMods() {
@@ -86,10 +88,16 @@
     const closeBtn = el('button', '✕', () => { ui.open = false; saveUI(); applyUI(); }, 'padding:0 6px');
     closeBtn.title = 'Schowaj (przycisk MP otwiera okno ponownie)'; head.appendChild(closeBtn);
     tabsEl = el('div', null, null, 'display:flex;flex-wrap:wrap;border-bottom:1px solid #fff3');
-    bodyEl = el('div', null, null, 'padding:6px;overflow:auto');
+    bodyEl = el('div', null, null, 'padding:6px;overflow:auto;flex:1 1 auto;min-height:0');
     modsEl = el('div'); bodyEl.appendChild(modsEl);
     box.append(head, tabsEl, bodyEl); document.body.appendChild(box);
     makeDraggable(box, head, (x, y) => { ui.x = x; ui.y = y; saveUI(); });
+    const grip = el('div', null, null, 'position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 55%,#3a9 55%,#3a9 63%,transparent 63%,transparent 75%,#3a9 75%,#3a9 83%,transparent 83%)');
+    grip.title = 'Przeciągnij, aby zmienić rozmiar okna'; box.appendChild(grip);
+    let rs = null;
+    grip.addEventListener('pointerdown', ev => { const r = box.getBoundingClientRect(); rs = { x: ev.clientX, y: ev.clientY, w: r.width, h: r.height }; try { grip.setPointerCapture(ev.pointerId); } catch (e) {} ev.preventDefault(); ev.stopPropagation(); });
+    grip.addEventListener('pointermove', ev => { if (!rs) return; ui.w = Math.round(Math.max(220, rs.w + ev.clientX - rs.x)); ui.h = Math.round(Math.max(120, rs.h + ev.clientY - rs.y)); applyUI(); });
+    const rend = () => { if (rs) { rs = null; saveUI(); } }; grip.addEventListener('pointerup', rend); grip.addEventListener('pointercancel', rend);
     addTab('mods', 'Dodatki');
     modules.forEach(attach);
     renderMods(); showTab(ui.tab === 'mods' || modules.some(m => m.def.id === ui.tab) ? ui.tab : 'mods');

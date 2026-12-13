@@ -284,7 +284,7 @@
   const el = (t, txt, fn, st) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; if (fn) n.onclick = fn; if (st) n.style.cssText = st; return n; };
   const fmt = s => s == null ? '–' : (s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
   function render() {
-    if (!root) return; root.textContent = ''; root.style.cssText = 'font:12px sans-serif;color:#e8e8ee;padding:6px;max-height:480px;overflow:auto';
+    if (!root) return; root.textContent = ''; root.style.cssText = 'font:12px sans-serif;color:#e8e8ee;padding:6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
     top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Poznaj postacie', () => { S.scan = { on: true, tries: {}, at: 0 }; S.auto = true; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
@@ -300,9 +300,8 @@
         const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, diff: DIFF0 }), st = statusOf(m), pk = Logic.pick(chars(), m, c.diff, S.mode);
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; save(); };
-        const df = el('input'); df.type = 'number'; df.value = c.diff; df.title = 'min. przewaga lvl'; df.style.width = '40px'; df.onchange = () => { c.diff = +df.value | 0; save(); draw(); };
         const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
-        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), df, el('span', pk ? pk.nick : 'brak postaci', null, 'width:90px;color:' + (pk ? '#bde' : '#c88')), el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
+        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), el('span', pk ? pk.nick : 'brak postaci', null, 'width:90px;color:' + (pk ? '#bde' : '#c88')), el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
         tbl.appendChild(row); }); };
     filter.oninput = draw; draw();
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
