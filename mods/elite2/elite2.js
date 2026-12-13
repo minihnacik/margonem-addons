@@ -191,7 +191,7 @@
 
   // =============== PRZELOGOWANIE ===============
   // Lista postaci w grze: .character-avatar[tip-id] (natywne awatary; wyszarzony = bieżąca postać). Kliknięcie awatara przełącza postać.
-  const avatars = () => [...document.querySelectorAll('.character-avatar[tip-id]')].map((n, i) => ({ i, tip: n.getAttribute('tip-id'), disabled: n.classList.contains('disabled'), el: n }));
+  const avatars = () => [...document.querySelectorAll('.relogger__one-character[tip-id]')].map((n, i) => ({ i, tip: n.getAttribute('tip-id'), disabled: n.classList.contains('disabled'), el: n }));
   function learnAvatar() {                                                           // bieżąca postać = jedyny wyszarzony awatar
     const dis = avatars().filter(a => a.disabled), id = me(); if (!id) return;
     if (dis.length === 1) { S.avatar = S.avatar || {}; S.avatar[id] = dis[0].tip; }
@@ -210,6 +210,18 @@
     const todo = avatars().filter(a => !a.disabled && !known.has(a.tip) && (sc.tries[a.tip] || 0) < 3);
     if (!todo.length) { S.scan = null; save(); log('poznano wszystkie postacie: ' + chars().length); return false; }
     if (now() - (sc.at || 0) < 20000) return true; sc.at = now(); const t = todo[0]; sc.tries[t.tip] = (sc.tries[t.tip] || 0) + 1; save(); log('poznawanie: ' + clickAvatar(t.tip)); return true;
+  }
+  function probe2() {                                                                // lista postaci: natywny relogger + Engine.characterList (kalibracja powiązania awatar → postać)
+    const e = E(), out = {}, short = v => { try { const t = JSON.stringify(v, (k, x) => (typeof x === 'function' ? '[fn]' : x)); return t && t.length > 1800 ? t.slice(0, 1800) + '…' : t; } catch (err) { return '[cykl]'; } };
+    const cl = e && e.characterList; out.characterListType = cl === undefined ? 'brak' : typeof cl;
+    out.characterListKeys = cl && typeof cl === 'object' ? Object.getOwnPropertyNames(Object.getPrototypeOf(cl) || {}).concat(Object.keys(cl)).slice(0, 50) : null;
+    out.characterList = short(cl);
+    const g = document.querySelectorAll('.relogger__char-group'); out.grupy = [...g].map(n => ({ n: n.querySelectorAll('.relogger__one-character').length, html: n.outerHTML.slice(0, 700) }));
+    out.reloggerHead = (document.querySelector('.relogger') || document.body).outerHTML.slice(0, 900);
+    out.tipy = [...document.querySelectorAll('.relogger__one-character[tip-id]')].slice(0, 4).map(n => { let t = null; try { t = e.tips && e.tips.getTip ? e.tips.getTip(n.getAttribute('tip-id')) : null; } catch (err) {} return { tip: n.getAttribute('tip-id'), cls: n.className, tip_: t }; });
+    out.charInfo = typeof window.getCharacterInfo === 'function' ? short(window.getCharacterInfo(String(e.hero.d.id))) : 'brak';
+    out.qtrack = document.cookie.split(';').map(s => s.trim()).filter(s => /^(qtrack|mchar_id|user_id)/.test(s));
+    console.log('[Elita2 probe2]', out); return JSON.stringify(out, null, 1);
   }
   function probe() {
     const e = E(), out = {}; const keys = o => { const s = new Set(); for (let x = o; x && x !== Object.prototype; x = Object.getPrototypeOf(x)) Object.getOwnPropertyNames(x).forEach(k => s.add(k)); return [...s]; };
@@ -292,7 +304,7 @@
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, avatars, clickAvatar, scan: () => { S.scan = { on: true, tries: {}, at: 0 }; save(); return 'start'; }, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, probe2, avatars, clickAvatar, scan: () => { S.scan = { on: true, tries: {}, at: 0 }; save(); return 'start'; }, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); root = api.container;
