@@ -1920,7 +1920,7 @@ try {
 
   // =============== DANE KONTA / STAN ===============
   let api = null, root = null;
-  const S = { lootKey: '', timersUrl: '', chars: {}, sel: {}, mult: 3, mode: 'lowest', lootUrl: '', lootEvery: 60, kills: {}, job: null, auto: false, relog: null };
+  const S = { chars: {}, sel: {}, mult: 3, mode: 'lowest', kills: {}, job: null, auto: false, relog: null };
   const save = () => { if (api) api.storage.set('state', S); };
   const log = (...a) => { console.log('[Elita2]', ...a); if (logEl) logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 7).join('\n'); };
   let logEl = null;
@@ -1940,30 +1940,14 @@ try {
     return found.length;
   }
 
-  // =============== LOOTLOG (zewnętrzny) ===============
-  const loot = { at: 0, data: null, err: null };
-  async function fetchLoot(mon) {
-    if (!S.lootUrl) return null;
-    const url = S.lootUrl.replace('{id}', mon[0]).replace('{name}', encodeURIComponent(mon[1]));
-    try { const r = await fetch(url, { credentials: 'omit' }); const j = await r.json(); loot.at = now(); loot.data = j; loot.err = null; return Logic.parseLoot(j, mon); }
-    catch (err) { loot.err = String(err && err.message || err); return null; }
-  }
-  const timers = { at: 0, data: null, err: null };
-  async function fetchTimers() {                                                      // timery gildii Lootloga (okna odrodzenia) – adres np. https://api.lootlog.pl/guilds/ID/timers?world=nyras
-    if (!S.timersUrl) return null; if (now() - timers.at < 15000 && timers.data) return timers.data;
-    try { const r = await fetch(S.timersUrl, { headers: S.lootKey ? { 'X-Api-Key': S.lootKey } : {}, credentials: S.lootKey ? 'omit' : 'include' }); timers.data = await r.json(); timers.at = now(); timers.err = null; }
-    catch (err) { timers.err = String(err && err.message || err); }
-    return timers.data;
-  }
-  async function syncTimers() { const d = await fetchTimers(); if (!d) return; Object.keys(S.sel).forEach(id => { const m = Logic.mon(id); const w = m && Logic.parseTimers(d, m); if (w) { S.win = S.win || {}; S.win[id] = w; } }); }
+  // =============== LOOTLOG (okno Timery w grze) ===============
   function readTimerTiles() {                                                         // odczyt okna „Timery” Lootloga z DOM gry (świat w kluczu, np. nyras-timer_63628:zorin)
     const tiles = [...document.querySelectorAll('[data-shared-context-menu-key*="-timer_"]')].map(n => { const pl = n.querySelector('[aria-label*="gracz"]');
       return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0 }; });
     const d = Logic.parseTimerTiles(tiles), t = now(); S.dom = S.dom || {}; Object.keys(d).forEach(id => { S.dom[id] = { at: t, sec: d[id].sec, players: d[id].players }; }); return Object.keys(d).length;
   }
   // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity
-  async function someoneFighting(mon) { const dm = S.dom && S.dom[mon[0]]; if (dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])) return true; if (!S.lootUrl) return false; const l = await fetchLoot(mon); if (!l) return false; const t = now(); return l.some(x => x.at && t - x.at < 90000 && x.who !== (S.chars[me()] || {}).nick); }
-  async function lastKillFromLoot(mon) { const l = await fetchLoot(mon); if (!l || !l.length) return null; return Math.max.apply(null, l.map(x => x.at || 0)) || null; }
+  const someoneFighting = async mon => { const dm = S.dom && S.dom[mon[0]]; return !!(dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])); };   // ktoś z Lootlogiem stoi na mapie potwora
 
   // =============== RUCH / WALKA ===============
   const npcOnMap = id => { try { return Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n).find(d => +d.id === +id || +d.npcId === +id) || null; } catch (err) { return null; } };
@@ -1996,8 +1980,6 @@ try {
   function statusOf(m) {
     const dm = S.dom && S.dom[m[0]], t = now();                                                  // okno Lootloga w grze (odczyt < 15 s temu) ma pierwszeństwo
     if (dm && t - dm.at < 15000) { const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'up', left: 0 } : r <= 30 ? { s: 'soon', left: r } : { s: 'down', left: r }; }
-    const w = S.win && S.win[m[0]];                                                  // okno z Lootloga ma pierwszeństwo przed wyliczeniem ze wzoru
-    if (w && w.max > t - 600000) return t >= w.max ? { s: 'up', left: 0 } : t >= w.min ? { s: 'soon', left: Math.round((w.max - t) / 1000) } : { s: 'down', left: Math.round((w.min - t) / 1000) };
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on).map(id => Logic.mon(id)).filter(Boolean);
@@ -2042,10 +2024,7 @@ try {
     top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     const mode = el('select'); [['lowest', 'najniższa wystarczająca'], ['highest', 'najwyższy lvl']].forEach(o => { const p = el('option', o[1]); p.value = o[0]; if (S.mode === o[0]) p.selected = true; mode.appendChild(p); }); mode.onchange = () => { S.mode = mode.value; save(); };
-    const lu = el('input'); lu.placeholder = 'adres lootlogu, np. https://…/api?mob={id}'; lu.value = S.lootUrl; lu.style.cssText = 'width:230px'; lu.onchange = () => { S.lootUrl = lu.value.trim(); save(); };
-    const tu = el('input'); tu.placeholder = 'adres timerów Lootloga (…/guilds/ID/timers?world=nyras)'; tu.value = S.timersUrl; tu.style.cssText = 'width:230px'; tu.onchange = () => { S.timersUrl = tu.value.trim(); save(); syncTimers(); };
-    const tk = el('input'); tk.placeholder = 'klucz API (X-Api-Key)'; tk.type = 'password'; tk.value = S.lootKey; tk.style.cssText = 'width:130px'; tk.onchange = () => { S.lootKey = tk.value.trim(); save(); };
-    top.append(el('span', 'mnożnik respawnu'), mult, mode, tu, tk, lu); root.appendChild(top);
+    top.append(el('span', 'mnożnik respawnu'), mult, mode); root.appendChild(top);
     root.appendChild(el('div', 'Postacie konta (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak – zaloguj się kolejno na postacie'), null, 'margin-bottom:6px;color:#aab'));
     const pl = plan();
     if (S.job) root.appendChild(el('div', 'Zadanie: ' + (Logic.mon(S.job.mon) || [])[1] + ' • etap: ' + S.job.stage + ' • ' + ((S.chars[S.job.char] || {}).nick || S.job.char), null, 'color:#7fd;margin-bottom:6px'));
@@ -2064,11 +2043,11 @@ try {
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, fetchLoot, readTimerTiles, fetchTimers, syncTimers, timers: () => timers, loot: () => loot, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); root = api.container;
-    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000); setInterval(syncTimers, 20000); syncTimers(); setInterval(() => { try { if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
