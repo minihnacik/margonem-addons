@@ -116,6 +116,7 @@
     [63629,"Furion",300,2356,31,21,"Sala Mroźnych Strzał"],
     [63628,"Zorin",300,2354,20,42,"Sala Mroźnych Szeptów"]
   ];
+  const ROT_MS = 45000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
   const UP = 10; const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
   const now = () => Date.now();
@@ -288,7 +289,7 @@
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
     const rank = rankOf;
-    const key = r => r.st.s === 'unknown' ? 0 : (r.st.left || 0);                                         // w obrębie grupy: najmniejszy czas do respawnu
+    const key = r => r.st.s === 'unknown' ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
     return rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
   }
@@ -303,6 +304,11 @@
     if (busy || !S.auto || !E() || !readMe()) return; busy = true;
     try {
       let j = S.job;
+      if (!inBattle()) {                                                                                 // elita II stoi na mapie, na której właśnie jesteśmy (np. po relogu) – bij ją od razu, zamiast ruszać dalej
+        const mc = chars().filter(c => String(c.id) === me());
+        const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && Logic.eligible(mc, m, DIFF0).length && npcOnMap(m));
+        if (here) { log('na mapie stoi ' + here[1] + ' – biję od razu'); S.job = j = { mon: here[0], char: me(), stage: 'hunt', t: now(), huntAt: now(), wait: false }; save(); }
+      }
       const open = () => plan().find(r => r.c && rankOf(r) <= 1);                // potwór z oknem respawnu
       const standing = !!(j && j.stage === 'hunt' && Logic.mon(j.mon) && npcOnMap(Logic.mon(j.mon)));        // potwór stoi przed nami – nic nie przerywa dobijania go
       if (j && !j.wait && !j.fought && !inBattle() && !standing) {                                                  // pilniejszy potwór (okno blisko maks., przeterminowany timer) przerywa bieżące zadanie
@@ -338,6 +344,11 @@
         if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 300000; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 5 min, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
         if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + 90000; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
+        if (!d && j.wait && statusOf(m).s === 'unknown' && now() - (j.huntAt || j.t) > ROT_MS) {       // brak timera i brak potwora: rotacyjnie sprawdzaj kolejne postacie/potwory bez timera
+          const other = plan().filter(r => r.c && String(r.m[0]) !== String(m[0]) && rankOf(r) <= 2);
+          S.visit = S.visit || {}; S.visit[m[0]] = now();
+          if (other.length) { log('rotacja: ' + m[1] + ' nie widać – sprawdzam następnego (' + other[0].m[1] + ')'); S.job = null; save(); lastStep = 0; return; }
+          j.huntAt = now(); }
         if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 180000; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 3 min, wybieram następnego'); }
