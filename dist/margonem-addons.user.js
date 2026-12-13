@@ -2055,10 +2055,26 @@ try {
   const cfgOf = id => S.sel[id] || null;
   function statusOf(m) {
     const dm = S.dom && S.dom[m[0]], t = now();                                                  // okno Lootloga w grze (odczyt < 15 s temu) ma pierwszeństwo
-    if (dm && t - dm.at < 15000) {                                                                  // biały = przed oknem (odliczanie do otwarcia), pomarańczowy = okno otwarte, czerwony = po oknie
+    if (dm && t - dm.at < 15000 && S.ign && S.ign[m[0]]) { if (dm.state === 'before') delete S.ign[m[0]]; }   // timer znów odlicza (prawdziwe zabicie) – wracamy do odczytu z okna
+    if (dm && t - dm.at < 15000 && !(S.ign && S.ign[m[0]])) {                                       // biały = przed oknem (odliczanie do otwarcia), pomarańczowy = okno otwarte, czerwony = po oknie
       if (dm.state === 'window' || dm.state === 'over') return { s: 'up', left: 0 };
       const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'up', left: 0 } : { s: 'down', left: r }; }
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
+  // czy potwór ma już za sobą maksymalny czas respawnu (powinien stać, a go nie ma → ktoś go zbił bez naszej wiedzy)
+  function pastMax(m) {
+    const w = Logic.respawnWindow(m[2], S.mult), t = now(), dm = S.dom && S.dom[m[0]];
+    if (dm && t - dm.at < 15000 && !(S.ign && S.ign[m[0]])) return dm.state === 'over';
+    const k = S.kills[m[0]]; return !!k && (t - k) / 1000 >= w[1];
+  }
+  // potwora nie ma po upływie maksymalnego respawnu: zapisz zabicie w chwili minimalnego czasu respawnu (najwcześniejszy możliwy respawn) i licz od niego kolejne okno
+  function missed(m) {
+    const w = Logic.respawnWindow(m[2], S.mult), t = now(), dm = S.dom && S.dom[m[0]]; let k = S.kills[m[0]];
+    if (dm && t - dm.at < 15000 && !(S.ign && S.ign[m[0]]) && dm.state === 'over') k = t - (-(dm.sec - Math.round((t - dm.at) / 1000)) + w[1]) * 1000;   // tylko timer Lootloga: ile po terminie
+    if (!k) return false;
+    let n = k + w[0] * 1000; while (n + w[1] * 1000 <= t) n += w[0] * 1000;
+    S.kills[m[0]] = n; S.ign = S.ign || {}; S.ign[m[0]] = 1; S.job = null; save();
+    log(m[1] + ': nie ma go po maks. czasie respawnu – zapisuję zabicie w chwili min. respawnu, następne okno za ' + Math.max(0, Math.round((n + w[0] * 1000 - t) / 1000)) + ' s'); return true;
+  }
   const imminent = r => r.st.s === 'up' || r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
@@ -2107,6 +2123,7 @@ try {
         const noHit = !!(S.sel[m[0]] && S.sel[m[0]].noHit);
         if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 300000; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 5 min, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
         if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + 90000; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
+        if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
         if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 180000; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 3 min, wybieram następnego'); }
