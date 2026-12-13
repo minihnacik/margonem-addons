@@ -772,6 +772,7 @@
     if (k in hopCache) return hopCache[k];
     const { best, prev, start } = dijkstra(cur, hp, 0, E().hero.d.lvl, lg);
     let hop = null;
+    if (!best[target]) { let bk = null; Object.keys(best).forEach(k => { if (mapOf(k) === String(target) && (bk === null || best[k].t < best[bk].t)) bk = k; }); if (bk !== null) target = bk; }     // mapa z kilkoma obszarami: celem jest dowolny osiągalny obszar
     if (best[target]) { let c = String(target); while (prev[c] !== undefined && prev[c] !== start) c = prev[c]; hop = prev[c] === undefined ? null : mapOf(c); }
     if (hop !== null) hopCache[k] = hop;
     return hop;
