@@ -1971,10 +1971,11 @@ try {
   const onMonMap = m => { try { const d = E().map.d; return d.name === m[6] || mapIdsFor(m).includes(String(d.id)); } catch (err) { return false; } };
   function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
   function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
-  function attack(d) {                                                                // atak NPC – kolejno znane drogi; wynik trafia do logu
-    const e = E(), id = d.id; let how = null; console.log('[Elita2] atak na NPC', Object.keys(d).reduce((o, k) => { if (typeof d[k] !== 'object' && typeof d[k] !== 'function') o[k] = d[k]; return o; }, {}));
-    try { if (typeof window._g === 'function') { window._g('fight&a=attack&id=-' + id + '&ff=1'); how = '_g fight attack'; } } catch (err) {}
-    return how;
+  function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
+    const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
+    console.log('[Elita2] atak', cmd, { npc: { id: d.id, nick: d.nick, x: d.x, y: d.y, tpl: d.tpl, wt: d.wt, type: d.type }, hero: { x: hd.x, y: hd.y }, bitwa: !!(e.battle && e.battle.show) });
+    try { if (typeof window._g === 'function') { window._g(cmd); return cmd + ' (npc ' + d.x + ',' + d.y + ' ja ' + hd.x + ',' + hd.y + ')'; } } catch (err) { return 'błąd: ' + err.message; }
+    return 'brak _g';
   }
 
   // podsłuch poleceń _g: włącz Elita2.spy(), zaatakuj potwora ręcznie (prawy przycisk / kliknięcie), potem Elita2.spy(false) i wklej wynik
