@@ -138,6 +138,10 @@
       if (el >= w[1]) return { s: 'up', left: 0 }; if (el >= w[0]) return { s: 'soon', left: Math.round(w[1] - el) }; return { s: 'down', left: Math.round(w[0] - el) };
     },
     // timery z okna Lootloga w grze: kafelki [data-shared-context-menu-key="nyras-timer_<npcId>:<nazwa>"] z czasem HH:MM:SS (ujemny = po terminie) i licznikiem graczy na mapie
+    norm: x => String(x || '').replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''),
+    tileMatches(tile, mon) {                                                      // kafelek Lootloga dotyczy tego potwora: zgodne ID z kluczem ORAZ nazwa (z klucza lub z tekstu kafelka)
+      const k = /-timer_(\d+):(.*)$/.exec(tile.key || ''); if (!k || +k[1] !== +mon[0]) return false; const n = Logic.norm(mon[1]);
+      return Logic.norm(k[2]) === n || Logic.norm(tile.text).includes(n); },
     parseTimerTiles(tiles) {                                                      // tiles: [{key, text, players, cls}]; kolor: biały = przed oknem, pomarańczowy = okno otwarte, czerwony/ujemny = po oknie
       const out = {}; (tiles || []).forEach(t => { const k = /-timer_(\d+):/.exec(t.key || ''), tm = /(-?)(\d+):(\d\d):(\d\d)\s*$/.exec(t.text || ''); if (!k || !tm) return;
         const sec = (+tm[2] * 3600 + +tm[3] * 60 + +tm[4]) * (tm[1] ? -1 : 1), c = t.cls || '', state = (tm[1] || /text-red/.test(c)) ? 'over' : /text-orange/.test(c) ? 'window' : 'before';
@@ -181,7 +185,7 @@
   function readTimerTiles() {                                                         // odczyt okna „Timery” Lootloga z DOM gry (świat w kluczu, np. nyras-timer_63628:zorin)
     const tiles = [...document.querySelectorAll('[data-shared-context-menu-key*="-timer_"]')].map(n => { const pl = n.querySelector('[aria-label*="gracz"]');
       const sp = n.querySelector('span[id]'); return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0, cls: sp ? String(sp.className) : '' }; });
-    const d = Logic.parseTimerTiles(tiles), t = now(); S.dom = S.dom || {}; S.kills = S.kills || {};
+    const d = Logic.parseTimerTiles(tiles.filter(tl => { const id = (/-timer_(\d+):/.exec(tl.key || '') || [])[1], mo = id && Logic.mon(id); return !!mo && Logic.tileMatches(tl, mo); })), t = now();   // tylko kafelki istniejące i o zgodnej nazwie – brak kafelka = polegamy na pamięci S.dom = S.dom || {}; S.kills = S.kills || {};
     Object.keys(d).forEach(id => { const pv = S.dom[id]; if (pv && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) S.kills[id] = t; });          // timer skoczył w górę = ktoś zabił potwora (zapisujemy czas zabicia) Object.keys(d).forEach(id => { S.dom[id] = { at: t, sec: d[id].sec, state: d[id].state, players: d[id].players }; }); return Object.keys(d).length;
   }
   // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity

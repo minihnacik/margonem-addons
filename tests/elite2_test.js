@@ -22,3 +22,7 @@ const mon272=[0,'x',272];
 assert.deepStrictEqual(L.eligible([{id:1,lvl:271},{id:2,lvl:290}],mon272).map(c=>c.id),[2,1]);   // wyższa postać pierwsza, niższa (+10) też pasuje
 assert.strictEqual(L.eligible([{id:3,lvl:262}],mon272).length,1); assert.strictEqual(L.eligible([{id:3,lvl:261}],mon272).length,0); assert.strictEqual(L.eligible([{id:3,lvl:309}],mon272).length,1); assert.strictEqual(L.eligible([{id:3,lvl:308}],mon272).length,1);
 console.log('Elita II: zakres +10 OK');
+
+assert.ok(L.tileMatches({key:'nyras-timer_63628:zorin',text:'[E2] Zorin 7 00:00:41'},L.mon(63628))); assert.ok(!L.tileMatches({key:'nyras-timer_63628:inny',text:'[E2] Inny 00:00:41'},L.mon(63628))); assert.ok(!L.tileMatches({key:'nyras-timer_1:zorin',text:'Zorin'},L.mon(63628)));
+const w=L.mon(333058); assert.ok(L.tileMatches({key:'nyras-timer_333058:mistrz-worundriel',text:'[E2] Mistrz Worundriel 00:01:00'},w));
+console.log('Elita II: dopasowanie kafelków OK');
