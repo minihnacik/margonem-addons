@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.7
+// @version      4.8
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -779,16 +779,27 @@
       return best ? moveTo(best.x, best.y) : false;
     } catch (err) { return false; }
   }
-  const hopCache = {};
+  const hopCache = {}, hopFail = {};
   function nextHop(cur, hp, target) {                 // pierwsza mapa na drodze cur -> target
     const lg = liveGroup(cur), k = cur + (lg ? '@' + lg : '') + '>' + target;
     if (k in hopCache) return hopCache[k];
-    const { best, prev, start } = dijkstra(cur, hp, 0, E().hero.d.lvl, lg);
-    let hop = null;
-    if (!best[target]) { let bk = null; Object.keys(best).forEach(k => { if (mapOf(k) === String(target) && (bk === null || best[k].t < best[bk].t)) bk = k; }); if (bk !== null) target = bk; }     // mapa z kilkoma obszarami: celem jest dowolny osiągalny obszar
-    if (best[target]) { let c = String(target); while (prev[c] !== undefined && prev[c] !== start) c = prev[c]; hop = prev[c] === undefined ? null : mapOf(c); }
-    if (hop !== null) hopCache[k] = hop;
-    return hop;
+    if (hopFail[k] && Date.now() - hopFail[k] < 8000) return null;       // brak trasy: nie licz od nowa co 1,2 s
+    const lvl = E().hero.d.lvl;
+    const tryGrp = (grp) => {
+      const { best, prev, start } = dijkstra(cur, hp, 0, lvl, grp);
+      let tg = target;
+      if (!best[tg]) { let bk = null; Object.keys(best).forEach(k2 => { if (mapOf(k2) === String(tg) && (bk === null || best[k2].t < best[bk].t)) bk = k2; }); if (bk !== null) tg = bk; }     // mapa z kilkoma obszarami: celem jest dowolny osiągalny obszar
+      if (!best[tg]) return { hop: null, t: Infinity };
+      let c = String(tg); while (prev[c] !== undefined && prev[c] !== start) c = prev[c];
+      return prev[c] === undefined ? { hop: null, t: Infinity } : { hop: mapOf(c), t: best[tg].t };
+    };
+    let r = tryGrp(lg);
+    if (r.hop === null) {                               // zły odczyt obszaru (np. tuż po wejściu/relogu) – sprawdź pozostałe obszary tej mapy i weź najlepszy
+      const m = db.maps[String(cur)];
+      if (hasCg(m)) [...new Set(m.cg.map(String))].filter(g => g !== String(lg)).forEach(g => { const q = tryGrp(g); if (q.hop !== null && q.t < r.t) r = q; });
+    }
+    if (r.hop !== null) hopCache[k] = r.hop; else hopFail[k] = Date.now();
+    return r.hop;
   }
   const stepDone = (st) => st.sp.length ? st.sp.every(q => isChecked(active.hero, st.map, q)) : !!(active.visited && active.visited[st.map]);
   function nextPlan() {
@@ -941,7 +952,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.7', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.8', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
