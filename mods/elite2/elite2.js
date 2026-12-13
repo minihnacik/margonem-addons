@@ -285,7 +285,7 @@
   const el = (t, txt, fn, st) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; if (fn) n.onclick = fn; if (st) n.style.cssText = st; return n; };
   const fmt = s => s == null ? '–' : (s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
   function render() {
-    if (!root) return; root.textContent = ''; root.style.cssText = 'font:12px sans-serif;color:#e8e8ee;padding:6px';
+    if (!root) return; root.textContent = ''; root.style.font = '12px sans-serif'; root.style.color = '#e8e8ee'; root.style.padding = '6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
     top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Poznaj postacie', () => { S.scan = { on: true, tries: {}, at: 0 }; S.auto = true; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
