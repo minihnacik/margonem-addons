@@ -1939,7 +1939,7 @@ try {
   ];
   const SKIP_MS = 30000;                                                            // na tyle pomijamy potwora po nieudanej próbie (brak trasy, brak walki, nie stoi)
   const RECHECK_MS = 180000;                                                        // potwór bez timera, którego nie sprawdzano tak długo, dostaje wysoki priorytet (głodzenie przez potwory z Lootloga)
-  const LEAD_S = 60;                                                                // potwór z odliczaniem staje się priorytetem, gdy do otwarcia okna zostało tyle sekund
+  const LEAD_S = 0;                                                                 // potwór z odliczaniem staje się priorytetem, gdy do otwarcia okna zostało tyle sekund
   const ROT_MS = 45000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
   const UP = 10; const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
