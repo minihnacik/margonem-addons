@@ -1927,7 +1927,7 @@ try {
 
   function readMe() {                                          // zapisz bieżącą postać (konto poznajemy kolejno, przy każdym zalogowaniu)
     const e = E(); if (!e || !e.hero || !e.hero.d || !(e.hero.d.lvl > 0)) return null;
-    const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); return c;
+    const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); try { learnAvatar(); } catch (err) {} return c;
   }
   const me = () => { const e = E(); return e && e.hero && e.hero.d ? String(e.hero.d.id) : null; };
   const chars = () => Object.values(S.chars);
@@ -1959,10 +1959,27 @@ try {
     return how;
   }
 
-  // =============== PRZELOGOWANIE (do skalibrowania sondą) ===============
+  // =============== PRZELOGOWANIE ===============
+  // Lista postaci w grze: .character-avatar[tip-id] (natywne awatary; wyszarzony = bieżąca postać). Kliknięcie awatara przełącza postać.
+  const avatars = () => [...document.querySelectorAll('.character-avatar[tip-id]')].map((n, i) => ({ i, tip: n.getAttribute('tip-id'), disabled: n.classList.contains('disabled'), el: n }));
+  function learnAvatar() {                                                           // bieżąca postać = jedyny wyszarzony awatar
+    const dis = avatars().filter(a => a.disabled), id = me(); if (!id) return;
+    if (dis.length === 1) { S.avatar = S.avatar || {}; S.avatar[id] = dis[0].tip; }
+  }
+  function clickAvatar(tip) {
+    const a = avatars().find(x => x.tip === String(tip)); if (!a) return 'brak awatara ' + tip + ' (lista postaci niewidoczna?)'; if (a.disabled) return 'to bieżąca postać';
+    ['mousedown', 'mouseup', 'click'].forEach(t => a.el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }))); return 'kliknięto awatar ' + tip;
+  }
   function relogTo(charId) {
-    const h = S.relog; if (!h || !h.fn) return 'brak skalibrowanej metody przelogowania – wywołaj Elita2.probe() na ekranie wyboru postaci i wklej wynik';
-    try { return new Function('id', 'return (' + h.fn + ')(id)')(charId) || 'wysłano'; } catch (err) { return 'błąd: ' + err.message; }
+    const tip = (S.avatar || {})[charId]; if (!tip) return 'nie znam awatara postaci ' + charId + ' – zaloguj się na nią raz (lub użyj „Poznaj postacie”)';
+    const j = S.job; if (j && now() - (j.relogAt || 0) < 20000) return 'czekam na przelogowanie…'; if (j) { j.relogAt = now(); j.relogTry = (j.relogTry || 0) + 1; if (j.relogTry > 4) { S.job = null; S.auto = false; save(); return 'przelogowanie nie działa (4 próby) – stop'; } save(); }
+    return clickAvatar(tip);
+  }
+  function scanStep() {                                                              // „Poznaj postacie”: kolejno loguje się na nieznane awatary, żeby zapisać nick/lvl/prof
+    const sc = S.scan; if (!sc || !sc.on) return false; const known = new Set(Object.values(S.avatar || {})), cur = avatars().find(a => a.disabled);
+    const todo = avatars().filter(a => !a.disabled && !known.has(a.tip) && (sc.tries[a.tip] || 0) < 3);
+    if (!todo.length) { S.scan = null; save(); log('poznano wszystkie postacie: ' + chars().length); return false; }
+    if (now() - (sc.at || 0) < 20000) return true; sc.at = now(); const t = todo[0]; sc.tries[t.tip] = (sc.tries[t.tip] || 0) + 1; save(); log('poznawanie: ' + clickAvatar(t.tip)); return true;
   }
   function probe() {
     const e = E(), out = {}; const keys = o => { const s = new Set(); for (let x = o; x && x !== Object.prototype; x = Object.getPrototypeOf(x)) Object.getOwnPropertyNames(x).forEach(k => s.add(k)); return [...s]; };
@@ -1971,6 +1988,7 @@ try {
     out.heroD = e && e.hero && e.hero.d ? { id: e.hero.d.id, nick: e.hero.d.nick, lvl: e.hero.d.lvl, account: e.hero.d.account, world: e.hero.d.world || e.hero.d.worldName } : null;
     out.globals = Object.keys(window).filter(k => /char|login|logout|relog|account|loot/i.test(k)).slice(0, 40);
     out.dom = [...document.querySelectorAll('[class*="char" i],[id*="char" i],[class*="select" i]')].slice(0, 15).map(n => n.tagName + '.' + String(n.className).slice(0, 60) + '#' + n.id + ' «' + (n.textContent || '').trim().slice(0, 40) + '»');
+    out.avatars = avatars().map(a => ({ i: a.i, tip: a.tip, disabled: a.disabled, znana: Object.keys(S.avatar || {}).find(k => S.avatar[k] === a.tip) || null }));
     out.url = location.href; out.cookies = document.cookie.split(';').map(s => s.split('=')[0].trim());
     console.log('[Elita2 probe]', out); return JSON.stringify(out, null, 1);
   }
@@ -1991,6 +2009,7 @@ try {
   async function loop() {
     if (busy || !S.auto || !E() || !readMe()) return; busy = true;
     try {
+      if (S.scan && S.scan.on) { scanStep(); return; }
       let j = S.job;
       if (!j) {
         const cand = plan().find(r => (r.st.s === 'up' || r.st.s === 'unknown' || r.st.s === 'soon') && r.c);
@@ -2021,7 +2040,7 @@ try {
   function render() {
     if (!root) return; root.textContent = ''; root.style.cssText = 'font:12px sans-serif;color:#e8e8ee;padding:6px;max-height:480px;overflow:auto';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
-    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
+    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Poznaj postacie', () => { S.scan = { on: true, tries: {}, at: 0 }; S.auto = true; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     const mode = el('select'); [['lowest', 'najniższa wystarczająca'], ['highest', 'najwyższy lvl']].forEach(o => { const p = el('option', o[1]); p.value = o[0]; if (S.mode === o[0]) p.selected = true; mode.appendChild(p); }); mode.onchange = () => { S.mode = mode.value; save(); };
     top.append(el('span', 'mnożnik respawnu'), mult, mode); root.appendChild(top);
@@ -2043,7 +2062,7 @@ try {
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, avatars, clickAvatar, scan: () => { S.scan = { on: true, tries: {}, at: 0 }; save(); return 'start'; }, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); root = api.container;
