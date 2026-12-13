@@ -2111,12 +2111,13 @@ try {
     try {
       let j = S.job;
       const open = () => plan().find(r => r.c && rankOf(r) <= 1);                // potwór z oknem respawnu
-      if (j && !j.wait && !j.fought && !inBattle()) {                                                  // pilniejszy potwór (okno blisko maks., przeterminowany timer) przerywa bieżące zadanie
+      const standing = !!(j && j.stage === 'hunt' && Logic.mon(j.mon) && npcOnMap(Logic.mon(j.mon)));        // potwór stoi przed nami – nic nie przerywa dobijania go
+      if (j && !j.wait && !j.fought && !inBattle() && !standing) {                                                  // pilniejszy potwór (okno blisko maks., przeterminowany timer) przerywa bieżące zadanie
         const rows = plan(), cur = rows.find(r => String(r.m[0]) === String(j.mon)), o = rows.find(r => r.c);
         if (o && cur && String(o.m[0]) !== String(j.mon) && (rankOf(o) < rankOf(cur) || (rankOf(o) === 0 && rankOf(cur) === 0 && o.st.left < cur.st.left - 20))) { log('pilniejszy: ' + o.m[1] + ' (' + (o.st.s === 'soon' ? 'okno, do maks. ' + o.st.left + ' s' : o.st.s) + ') zamiast ' + cur.m[1]); S.job = j = null; save(); }
         else if (!cur && o) { log('zadanie ' + Logic.mon(j.mon)[1] + ' nieaktualne – wybieram od nowa'); S.job = j = null; save(); }
       }
-      if (j && j.wait && j.stage !== 'hunt-fight') { const o = open(); if (o && String(o.m[0]) !== String(j.mon)) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const o = open(); if (o && String(o.m[0]) !== String(j.mon)) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
