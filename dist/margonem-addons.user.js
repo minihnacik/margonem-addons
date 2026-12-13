@@ -2055,7 +2055,10 @@ try {
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
       if (j.stage === 'travel') {
         if (onMonMap(m) || npcOnMap(m)) { j.stage = 'hunt'; j.huntAt = now(); save(); }
-        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; } log('podróż:', r + (ids.length > 1 ? ' [mapy o tej nazwie: ' + ids.join(',') + ']' : '')); }
+        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
+          let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
+          const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
+          log('podróż do: ' + m[1] + ' (' + m[6] + ', id ' + ids.join('/') + ') z: ' + cur + ' → ' + r + (known ? '' : ' [HeroHunt nie zna tej mapy – wejdź na nią raz ręcznie]')); }
       }
       if (j.stage === 'hunt') {
         const d = npcOnMap(m);
