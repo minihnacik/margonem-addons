@@ -2131,6 +2131,7 @@ try {
     const g = rows.filter(imminent).map(r => f(r) + (r.st.left ? ' ' + r.st.left + 's' : ' TERAZ')), u = rows.filter(r => r.st.s === 'unknown').map(f), d = rows.filter(r => r.st.s === 'down' && !imminent(r)).map(r => f(r) + ' ' + fmt(r.st.left));
     return 'okna: ' + (g.join(', ') || '–') + ' | bez timera: ' + (u.join(', ') || '–') + ' | odliczają: ' + (d.join(', ') || '–');
   }
+  const battleHas = m => { try { const w = E().battle.warriorsList || {}; return Object.keys(w).some(k => { const x = w[k] || {}, nm = x.name || x.nick || (x.d && (x.d.name || x.d.nick)) || ''; return nm === m[1] || String(k) === String(-m[0]) || String(x.id) === String(-m[0]) || String(x.id) === String(m[0]); }); } catch (err) { return false; } };   // czy w trwającej walce bierze udział ten potwór
   const inBattle = () => { try { const b = E().battle; return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); } catch (err) { return false; } };   // jak w Spell Triggerze
   let busy = false, lastStep = 0;
   async function loop() {
@@ -2172,7 +2173,8 @@ try {
       }
       if (j.stage === 'hunt') {
         const d = npcOnMap(m); if (d) j.seen = true;
-        if (inBattle()) { j.fought = true; j.wait = false; return; }
+        if (inBattle()) { j.inFight = true; j.lastBattle = now(); if (battleHas(m)) { j.fought = true; j.wait = false; } return; }          // walka z kimś innym (np. przeciwnik na mapie) NIE jest zabiciem elity
+        if (j.inFight) { if (now() - (j.lastBattle || 0) < 2500) return; j.inFight = false; j.seen = !!npcOnMap(m) || j.seen; }       // po walce chwila na odświeżenie listy NPC; elita nadal stoi → nic nie zabite, bijemy dalej
         if (!j.fought && ((j.seen && !d) || ((S.kills[m[0]] || 0) > (j.huntAt || j.t) + 1000))) j.fought = true;          // potwór zniknął po tym, jak był na mapie, albo timer Lootloga się zresetował = zabity
         const noHit = !!(S.sel[m[0]] && S.sel[m[0]].noHit);
         if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 30 s, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
