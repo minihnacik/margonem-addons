@@ -333,9 +333,9 @@
         if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 180000; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 3 min, wybieram następnego'); }
-          else if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
+          else if (!noHit && now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
-        if (noHit) { if (dist > 2 && now() - lastStep > 1500) { lastStep = now(); walkTo(d.x, d.y); } else if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }
+        if (noHit) { if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }
         if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
       }
     } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
