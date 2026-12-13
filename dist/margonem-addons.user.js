@@ -1938,6 +1938,7 @@ try {
     [63628,"Zorin",300,2354,20,42,"Sala Mroźnych Szeptów"]
   ];
   const SKIP_MS = 30000;                                                            // na tyle pomijamy potwora po nieudanej próbie (brak trasy, brak walki, nie stoi)
+  const RECHECK_MS = 180000;                                                        // potwór bez timera, którego nie sprawdzano tak długo, dostaje wysoki priorytet (głodzenie przez potwory z Lootloga)
   const ROT_MS = 45000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
   const UP = 10; const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
@@ -2118,7 +2119,7 @@ try {
   }
   const imminent = r => r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   // ważność: 0 = okno otwarte (najpierw ten, któremu najmniej zostało do maks. respawnu), 1 = po maks. czasie (zweryfikuj i zapisz) lub otwiera się ≤90 s, 2 = brak timera (pilnujemy), 3 = odliczanie
-  const rankOf = r => r.st.s === 'soon' ? 0 : imminent(r) ? 1 : (r.st.s === 'up' || r.st.s === 'unknown') ? 2 : 3;     // po maks. czasie i brak timera mają tę samą rangę – wybieramy na zmianę (najdawniej sprawdzany)
+  const rankOf = r => r.st.s === 'soon' ? 0 : (imminent(r) || (r.st.s === 'unknown' && now() - ((S.visit || {})[r.m[0]] || 0) > RECHECK_MS)) ? 1 : (r.st.s === 'up' || r.st.s === 'unknown') ? 2 : 3;     // po maks. czasie i brak timera mają tę samą rangę – wybieramy na zmianę (najdawniej sprawdzany)
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
@@ -2155,7 +2156,7 @@ try {
       if (!j) {
         let cand = open(), wait = false;
         if (!cand) { cand = plan().find(r => r.c); wait = !!cand && cand.st.s !== 'up'; }
-        else if (cand.st.s === 'down') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
+        else if (cand.st.s === 'down' || cand.st.s === 'unknown') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + SKIP_MS; save(); return; }
         if (cand.st.s === 'unknown' || cand.st.s === 'up') { S.visit = S.visit || {}; S.visit[cand.m[0]] = now(); }
