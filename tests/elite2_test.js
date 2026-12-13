@@ -7,4 +7,5 @@ assert.strictEqual(L.pick(cs, m, 13, 'lowest').id, 2); assert.strictEqual(L.pick
 const t = 1e12; assert.strictEqual(L.status(null, 100, 3, t).s, 'unknown'); assert.strictEqual(L.status(t - 100e3, 100, 3, t).s, 'down');
 assert.strictEqual(L.status(t - 270e3, 100, 3, t).s, 'soon'); assert.strictEqual(L.status(t - 400e3, 100, 3, t).s, 'up');
 const lg = L.parseLoot([{ mob: 'Zorin', nick: 'x', time: t / 1000 }, { mob: 'Inny', time: 1 }], m); assert.strictEqual(lg.length, 1);
+const tm = L.parseTimers([{npc:{name:'Zorin'},minSpawnTime:'2026-12-13T10:00:00Z',maxSpawnTime:'2026-12-13T10:10:00Z'}], m); assert.strictEqual(tm.max-tm.min, 600000);
 console.log('Elita II: wszystko OK');
