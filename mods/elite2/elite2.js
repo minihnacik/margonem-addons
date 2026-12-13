@@ -282,6 +282,7 @@
       let j = S.job;
       const open = () => plan().find(r => r.c && imminent(r));                // potwór z oknem respawnu
       if (j && j.wait && j.stage !== 'hunt-fight') { const o = open(); if (o && String(o.m[0]) !== String(j.mon)) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
         if (!cand) { cand = plan().find(r => r.c && r.st.s === 'unknown') || plan().find(r => r.c && r.st.s === 'down'); wait = !!cand; }
@@ -338,7 +339,7 @@
         el_.forEach(ch => { const o = el('option', ch.nick + ' (' + ch.lvl + ')'); o.value = ch.id; if (String(c.char) === String(ch.id)) o.selected = true; chSel.appendChild(o); });
         chSel.disabled = !el_.length; chSel.onchange = () => { c.char = chSel.value; save(); draw(); };
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
-        const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; save(); };
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; if (!c.on && S.job && String(S.job.mon) === String(m[0])) { S.job = null; log('odznaczono ' + m[1] + ' – zadanie anulowane'); } save(); };
         const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
         row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), chSel, el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
         tbl.appendChild(row); }); };
