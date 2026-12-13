@@ -8,4 +8,6 @@ const t = 1e12; assert.strictEqual(L.status(null, 100, 3, t).s, 'unknown'); asse
 assert.strictEqual(L.status(t - 270e3, 100, 3, t).s, 'soon'); assert.strictEqual(L.status(t - 400e3, 100, 3, t).s, 'up');
 const lg = L.parseLoot([{ mob: 'Zorin', nick: 'x', time: t / 1000 }, { mob: 'Inny', time: 1 }], m); assert.strictEqual(lg.length, 1);
 const tm = L.parseTimers([{npc:{name:'Zorin'},minSpawnTime:'2026-12-13T10:00:00Z',maxSpawnTime:'2026-12-13T10:10:00Z'}], m); assert.strictEqual(tm.max-tm.min, 600000);
+const tt = L.parseTimerTiles([{ key: 'nyras-timer_63628:zorin', text: '[E2] Zorin 7 00:00:41', players: 0 }, { key: 'nyras-timer_54526:tepeyollotl', text: '[H] Tepeyollotl -00:09:55' }, { key: 'nyras-manual_X_nyras_999', text: 'x 00:11:09' }]);
+assert.deepStrictEqual(tt['63628'], { sec: 41, players: 0 }); assert.strictEqual(tt['54526'].sec, -595); assert.strictEqual(Object.keys(tt).length, 2);
 console.log('Elita II: wszystko OK');
