@@ -1098,7 +1098,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.6', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.7', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1116,8 +1116,17 @@ try {
       moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
   }
+  function routeInfo(target) {                       // bez ruchu: czy z bieżącego miejsca jest trasa do mapy (diagnostyka / Elita II)
+    try {
+      const e = E(); if (!e || !ready()) return 'gra nie gotowa';
+      const cur = String(e.map.d.id); target = String(target); if (cur === target) return 'na miejscu';
+      if (!db.maps[target]) return 'mapa nieznana';
+      const hop = nextHop(cur, [e.hero.d.x | 0, e.hero.d.y | 0], target);
+      return hop === null ? 'brak trasy' : 'ok → ' + ((db.maps[String(hop)] || {}).name || hop);
+    } catch (err) { return 'błąd: ' + err.message; }
+  }
   window.HHX = {
-    navStep,
+    navStep, routeInfo,
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
@@ -2076,6 +2085,7 @@ try {
         else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
           let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
           const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
+          if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 600000; S.job = null; save(); log(m[1] + ': brak trasy z tego miejsca (3 próby) – pomijam na 10 min, wybieram następnego'); return; } } else j.noRoute = 0;
           log('podróż do: ' + m[1] + ' (' + m[6] + ', id ' + ids.join('/') + ') z: ' + cur + ' → ' + r + (known ? '' : ' [HeroHunt nie zna tej mapy – wejdź na nią raz ręcznie]')); }
       }
       if (j.stage === 'hunt') {
@@ -2124,7 +2134,7 @@ try {
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
