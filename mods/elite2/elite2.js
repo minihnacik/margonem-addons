@@ -389,7 +389,9 @@
     if (winLog) { winLog.n.style.display = 'block'; winLog.refresh(); return; }
     const n = el('div', null, null, 'position:fixed;right:12px;bottom:12px;width:640px;height:420px;min-width:320px;min-height:200px;z-index:2147483000;background:#14141bf2;color:#e8e8ee;border:1px solid #556;border-radius:6px;font:11px/1.35 monospace;display:flex;flex-direction:column;resize:both;overflow:hidden');
     const bar = el('div', 'Elita II 0.2 – stan i log', null, 'cursor:move;background:#2a2a3a;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;user-select:none');
-    bar.appendChild(el('span', '✕', () => { n.style.display = 'none'; S.logOpen = false; save(); }, 'cursor:pointer;padding:0 4px'));
+    const xb = el('span', '✕', () => { n.style.display = 'none'; S.logOpen = false; save(); }, 'cursor:pointer;padding:0 8px;font-size:14px');
+    xb.onpointerdown = e => e.stopPropagation();                                      // przeciąganie paska nie może przechwycić kliknięcia ✕
+    bar.appendChild(xb);
     const st = el('div', null, null, 'padding:4px 6px;border-bottom:1px solid #445;overflow:auto;flex:0 0 40%;white-space:pre-wrap'), lg = el('div', null, null, 'padding:4px 6px;overflow:auto;flex:1;white-space:pre-wrap;color:#9c9');
     n.append(bar, st, lg); document.body.appendChild(n);
     let dx = 0, dy = 0, drag = false; bar.onpointerdown = e => { drag = true; const r = n.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; bar.setPointerCapture(e.pointerId); };
