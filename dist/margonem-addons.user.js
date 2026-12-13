@@ -1109,7 +1109,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.8', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.9', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1136,8 +1136,16 @@ try {
       return hop === null ? 'brak trasy' : 'ok → ' + ((db.maps[String(hop)] || {}).name || hop);
     } catch (err) { return 'błąd: ' + err.message; }
   }
+  function routeDebug(target) {                       // szczegóły, gdy brak trasy: co widzi wyszukiwarka
+    try {
+      const e = E(), cur = String(e.map.d.id); target = String(target); const m = db.maps[cur], lg = liveGroup(cur), lvl = e.hero.d.lvl;
+      const grps = hasCg(m) ? [...new Set(m.cg.map(String))] : [];
+      const per = (grps.length ? grps : [null]).map(g => { const r = dijkstra(cur, [e.hero.d.x | 0, e.hero.d.y | 0], 0, lvl, g); const keys = Object.keys(r.best); return { obszar: g, osiagalne: keys.length, cel: !!r.best[target] || keys.some(k => mapOf(k) === target) }; });
+      return JSON.stringify({ mapa: cur + ' ' + (m ? m.name : '?'), znana: !!m, przejsc: m ? m.gw.length : 0, obszarZywy: lg, obszary: per, lvl, cel: target + ' ' + ((db.maps[target] || {}).name || '?'), pos: [e.hero.d.x, e.hero.d.y], zamkniete: Object.keys(badSess).concat(Object.keys(badGw)).length });
+    } catch (err) { return 'błąd: ' + err.message; }
+  }
   window.HHX = {
-    navStep, routeInfo,
+    navStep, routeInfo, routeDebug,
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
@@ -2125,7 +2133,7 @@ try {
         else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
           let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
           const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
-          if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 600000; S.job = null; save(); log(m[1] + ': brak trasy z tego miejsca (3 próby) – pomijam na 10 min, wybieram następnego'); return; } } else j.noRoute = 0;
+          if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 600000; S.job = null; save(); log(m[1] + ': brak trasy z tego miejsca (3 próby) – pomijam na 10 min, wybieram następnego\n' + (() => { try { return window.HHX.routeDebug(ids[0]); } catch (err) { return ''; } })()); return; } } else j.noRoute = 0;
           log('podróż do: ' + m[1] + ' (' + m[6] + ', id ' + ids.join('/') + ') z: ' + cur + ' → ' + r + (known ? '' : ' [HeroHunt nie zna tej mapy – wejdź na nią raz ręcznie]')); }
       }
       if (j.stage === 'hunt') {

@@ -326,7 +326,7 @@
         else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
           let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
           const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
-          if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 600000; S.job = null; save(); log(m[1] + ': brak trasy z tego miejsca (3 próby) – pomijam na 10 min, wybieram następnego'); return; } } else j.noRoute = 0;
+          if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 600000; S.job = null; save(); log(m[1] + ': brak trasy z tego miejsca (3 próby) – pomijam na 10 min, wybieram następnego\n' + (() => { try { return window.HHX.routeDebug(ids[0]); } catch (err) { return ''; } })()); return; } } else j.noRoute = 0;
           log('podróż do: ' + m[1] + ' (' + m[6] + ', id ' + ids.join('/') + ') z: ' + cur + ' → ' + r + (known ? '' : ' [HeroHunt nie zna tej mapy – wejdź na nią raz ręcznie]')); }
       }
       if (j.stage === 'hunt') {
