@@ -48,6 +48,7 @@
   db.heroes = JSON.parse(JSON.stringify(HEROES_BASE));
   db.maps = Object.assign({}, MAPS_BASE, stored.maps || {});
   Object.keys(MAPS_BASE).forEach(k => { const b = MAPS_BASE[k], m = db.maps[k]; if (m && m !== b && b.gw.some(g => g.npc)) b.gw.forEach(g => { if (g.npc && !m.gw.some(q => q.x === g.x && q.y === g.y)) m.gw.push(Object.assign({}, g)); }); });     // wyjścia-NPC z bazy dopisujemy też do map poznanych wcześniej          // zapisujemy tylko mapy poznane w grze (flaga L)
+  Object.keys(db.maps).forEach(k => { const m = db.maps[k]; if (m && Array.isArray(m.gw)) m.gw.forEach(g => { if (g.lvl > 0xFFFF) g.lvl = g.lvl & 0xFFFF; }); });      // zapisane wcześniej, błędnie spakowane poziomy przejść (np. 11468800) – napraw
   let mergedGates = 0, mergedMaps = 0;                                                      // mapa poznana na żywo nie gubi przejść ze stałej bazy (częściowy odczyt/ukryte przejścia zrywały trasy)
   Object.keys(MAPS_BASE).forEach(k => { const b = MAPS_BASE[k], m = db.maps[k]; if (m && m !== b && Array.isArray(m.gw)) { let add = 0; b.gw.forEach(g => { if (!m.gw.some(q => q.x === g.x && q.y === g.y)) { m.gw.push(Object.assign({}, g)); add++; } }); if (add) { mergedGates += add; mergedMaps++; } } });
   Object.keys(stored.heroes || {}).forEach(n => { const h = stored.heroes[n]; if (!db.heroes[n] && !(h.lvl > 0)) db.heroes[n] = h; });  // spoza bazy tylko z zwojów (lvl 0); wpisy z dawnego skanu NPC (kolosy, tytani) wyrzucone
@@ -110,7 +111,7 @@
   }
   function scanMap() {
     const e = E(), id = e.map.d.id;
-    const gw = (e.map.gateways.getList() || []).map(g => ({ to: g.d.id, x: g.d.x, y: g.d.y, key: g.d.key || 0, lvl: g.d.lvl || 0 }));
+    const gw = (e.map.gateways.getList() || []).map(g => ({ to: g.d.id, x: g.d.x, y: g.d.y, key: g.d.key || 0, lvl: (g.d.lvl || 0) & 0xFFFF }));      // gra pakuje w lvl przejścia kilka wartości (np. 175<<16) – wymagany poziom to dolne 16 bitów
     try {                                                          // wyjścia zrobione jako NPC (ikona exit.gif, nazwa = mapa docelowa): traktujemy jak przejścia
       const list = Object.values(e.npcs.getDrawableList() || {}).map(n => n.d || n);
       const have = new Set(gw.map(g => g.x + ',' + g.y)), prevM = db.maps[id];
@@ -945,7 +946,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.11', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.12', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
