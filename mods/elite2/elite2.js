@@ -159,17 +159,18 @@
   function readMe() {
     if (!onWorld()) return null;                                          // zapisz bieżącą postać (konto poznajemy kolejno, przy każdym zalogowaniu)
     const e = E(); if (!e || !e.hero || !e.hero.d || !(e.hero.d.lvl > 0)) return null;
-    const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); try { learnAvatar(); } catch (err) {} return c;
+    const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); return c;
   }
   const me = () => { const e = E(); return e && e.hero && e.hero.d ? String(e.hero.d.id) : null; };
   const chars = () => Object.values(S.chars);
 
-  // lista postaci z ekranu wyboru: ustalana sondą (patrz probe) – tu próba ogólna
+  // wszystkie postacie konta ze świata Nyras: Engine.characterList.list [{id,nick,world,lvl,prof,icon}]
+  const WORLD = 'nyras', onWorld = () => typeof location !== 'undefined' && location.hostname.split('.')[0] === WORLD;      // moduł działa tylko na świecie Nyras
+  const worldChars = () => { try { const l = E().characterList.list || []; return l.filter(c => c.world === WORLD); } catch (err) { return []; } };
   function readAccountChars() {
-    const e = E(), found = [];
-    ['charactersList', 'characters', 'chars', 'accountChars'].forEach(k => { try { const v = e && (e[k] || (e.hero && e.hero[k])); if (v && typeof v === 'object') Object.values(v).forEach(x => { if (x && (x.nick || x.name) && (x.id || x.char_id)) found.push({ id: String(x.id || x.char_id), nick: x.nick || x.name, lvl: x.lvl || x.level || 0, prof: x.prof || x.profession }); }); } catch (err) {} });
-    found.forEach(f => { S.chars[f.id] = Object.assign(S.chars[f.id] || {}, f); });
-    return found.length;
+    const l = worldChars(); l.forEach(c => { const id = String(c.id); S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: c.nick, lvl: c.lvl, prof: c.prof, icon: c.icon }); });
+    Object.keys(S.chars).forEach(id => { if (l.length && !l.some(c => String(c.id) === id)) delete S.chars[id]; });         // usuń postacie spoza Nyras / skasowane
+    return l.length;
   }
 
   // =============== LOOTLOG (okno Timery w grze) ===============
@@ -192,28 +193,23 @@
   }
 
   // =============== PRZELOGOWANIE ===============
-  // Lista postaci w grze: .character-avatar[tip-id] (natywne awatary; wyszarzony = bieżąca postać). Kliknięcie awatara przełącza postać.
-  const avatars = () => [...document.querySelectorAll('.relogger__one-character[tip-id]')].map((n, i) => ({ i, tip: n.getAttribute('tip-id'), disabled: n.classList.contains('disabled'), el: n }));
-  function learnAvatar() {                                                           // bieżąca postać = jedyny wyszarzony awatar
-    const dis = avatars().filter(a => a.disabled), id = me(); if (!id) return;
-    if (dis.length === 1) { S.avatar = S.avatar || {}; S.avatar[id] = dis[0].tip; }
+  // Natywny relogger: .relogger__char-group[data-world="nyras"] > .relogger__one-character. Awatar postaci rozpoznajemy po ikonie (= pole icon z characterList)
+  // i po kolejności (lista Nyras posortowana rosnąco wg lvl). Klikamy WYŁĄCZNIE w grupie Nyras i tylko gdy ikona się zgadza.
+  const bgOf = n => { const d = n.querySelector('.img-avatar-correct'); const m = d && /url\(["']?([^"')]+)/.exec(d.style.backgroundImage || ''); return m ? m[1] : ''; };
+  const avatars = () => [...document.querySelectorAll('.relogger__char-group[data-world="' + WORLD + '"] .relogger__one-character')].map((n, i) => ({ i, tip: n.getAttribute('tip-id'), bg: bgOf(n), disabled: n.classList.contains('disabled'), el: n }));
+  function avatarOf(charId) {
+    const c = worldChars().find(x => String(x.id) === String(charId)); if (!c) return null; const av = avatars(), ends = a => a.bg && c.icon && a.bg.endsWith(c.icon);
+    const byIcon = av.filter(ends); if (byIcon.length === 1) return byIcon[0];
+    const idx = worldChars().findIndex(x => String(x.id) === String(charId)), a = av[idx]; return a && ends(a) ? a : null;                       // przy tych samych ikonach: kolejność, ale z weryfikacją ikony
   }
-  const WORLD = 'nyras', onWorld = () => typeof location !== 'undefined' && location.hostname.split('.')[0] === WORLD;      // moduł działa tylko na świecie Nyras
-  function clickAvatar(tip) {
-    if (!S.relogOk) return 'przelogowanie WYŁĄCZONE do czasu skalibrowania, które awatary należą do Nyras (wklej wynik Elita2.probe2())';
-    const a = avatars().find(x => x.tip === String(tip)); if (!a) return 'brak awatara ' + tip + ' (lista postaci niewidoczna?)'; if (a.disabled) return 'to bieżąca postać';
-    ['mousedown', 'mouseup', 'click'].forEach(t => a.el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }))); return 'kliknięto awatar ' + tip;
+  function clickAvatar(charId) {
+    if (!onWorld()) return 'to nie świat ' + WORLD; const a = avatarOf(charId); if (!a) return 'nie rozpoznano awatara postaci ' + charId + ' w grupie ' + WORLD + ' (nic nie kliknięto)'; if (a.disabled) return 'to bieżąca postać';
+    ['mousedown', 'mouseup', 'click'].forEach(t => a.el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }))); return 'kliknięto awatar postaci ' + ((S.chars[charId] || {}).nick || charId);
   }
   function relogTo(charId) {
-    const tip = (S.avatar || {})[charId]; if (!tip) return 'nie znam awatara postaci ' + charId + ' – zaloguj się na nią raz (lub użyj „Poznaj postacie”)';
-    const j = S.job; if (j && now() - (j.relogAt || 0) < 20000) return 'czekam na przelogowanie…'; if (j) { j.relogAt = now(); j.relogTry = (j.relogTry || 0) + 1; if (j.relogTry > 4) { S.job = null; S.auto = false; save(); return 'przelogowanie nie działa (4 próby) – stop'; } save(); }
-    return clickAvatar(tip);
-  }
-  function scanStep() {                                                              // „Poznaj postacie”: kolejno loguje się na nieznane awatary, żeby zapisać nick/lvl/prof
-    const sc = S.scan; if (!sc || !sc.on) return false; const known = new Set(Object.values(S.avatar || {})), cur = avatars().find(a => a.disabled);
-    const todo = avatars().filter(a => !a.disabled && !known.has(a.tip) && (sc.tries[a.tip] || 0) < 3);
-    if (!todo.length) { S.scan = null; save(); log('poznano wszystkie postacie: ' + chars().length); return false; }
-    if (now() - (sc.at || 0) < 20000) return true; sc.at = now(); const t = todo[0]; sc.tries[t.tip] = (sc.tries[t.tip] || 0) + 1; save(); log('poznawanie: ' + clickAvatar(t.tip)); return true;
+    const j = S.job; if (j && now() - (j.relogAt || 0) < 20000) return 'czekam na przelogowanie…';
+    if (j) { j.relogAt = now(); j.relogTry = (j.relogTry || 0) + 1; if (j.relogTry > 4) { S.job = null; S.auto = false; save(); return 'przelogowanie nie działa (4 próby) – stop'; } save(); }
+    return clickAvatar(charId);
   }
   function probe2() {                                                                // lista postaci: natywny relogger + Engine.characterList (kalibracja powiązania awatar → postać)
     const e = E(), out = {}, short = v => { try { const t = JSON.stringify(v, (k, x) => (typeof x === 'function' ? '[fn]' : x)); return t && t.length > 1800 ? t.slice(0, 1800) + '…' : t; } catch (err) { return '[cykl]'; } };
@@ -234,7 +230,7 @@
     out.heroD = e && e.hero && e.hero.d ? { id: e.hero.d.id, nick: e.hero.d.nick, lvl: e.hero.d.lvl, account: e.hero.d.account, world: e.hero.d.world || e.hero.d.worldName } : null;
     out.globals = Object.keys(window).filter(k => /char|login|logout|relog|account|loot/i.test(k)).slice(0, 40);
     out.dom = [...document.querySelectorAll('[class*="char" i],[id*="char" i],[class*="select" i]')].slice(0, 15).map(n => n.tagName + '.' + String(n.className).slice(0, 60) + '#' + n.id + ' «' + (n.textContent || '').trim().slice(0, 40) + '»');
-    out.avatars = avatars().map(a => ({ i: a.i, tip: a.tip, disabled: a.disabled, znana: Object.keys(S.avatar || {}).find(k => S.avatar[k] === a.tip) || null }));
+    out.avatars = avatars().map(a => ({ i: a.i, tip: a.tip, bg: a.bg.slice(-40), disabled: a.disabled, postac: ((worldChars().find(c => avatarOf(c.id) && avatarOf(c.id).el === a.el)) || {}).nick || null }));
     out.url = location.href; out.cookies = document.cookie.split(';').map(s => s.split('=')[0].trim());
     console.log('[Elita2 probe]', out); return JSON.stringify(out, null, 1);
   }
@@ -256,7 +252,6 @@
   async function loop() {
     if (busy || !S.auto || !E() || !readMe()) return; busy = true;
     try {
-      if (S.scan && S.scan.on) { scanStep(); return; }
       let j = S.job;
       if (!j) {
         const cand = plan().find(r => (r.st.s === 'up' || r.st.s === 'unknown' || r.st.s === 'soon') && r.c);
@@ -287,10 +282,10 @@
   function render() {
     if (!root) return; root.textContent = ''; root.style.font = '12px sans-serif'; root.style.color = '#e8e8ee'; root.style.padding = '6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
-    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Poznaj postacie', () => { S.scan = { on: true, tries: {}, at: 0 }; S.auto = true; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
+    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
-    root.appendChild(el('div', 'Postacie konta (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak – zaloguj się kolejno na postacie'), null, 'margin-bottom:6px;color:#aab'));
+    root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
     const pl = plan();
     if (S.job) root.appendChild(el('div', 'Zadanie: ' + (Logic.mon(S.job.mon) || [])[1] + ' • etap: ' + S.job.stage + ' • ' + ((S.chars[S.job.char] || {}).nick || S.job.char), null, 'color:#7fd;margin-bottom:6px'));
     const filter = el('input'); filter.placeholder = 'szukaj potwora…'; filter.style.cssText = 'width:100%;margin-bottom:4px'; root.appendChild(filter);
@@ -307,11 +302,11 @@
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, probe2, avatars, clickAvatar, scan: () => { S.scan = { on: true, tries: {}, at: 0 }; save(); return 'start'; }, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, probe2, avatars, clickAvatar, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
-    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
