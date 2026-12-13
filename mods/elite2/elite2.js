@@ -186,11 +186,13 @@
   const someoneFighting = async mon => { const dm = S.dom && S.dom[mon[0]]; return !!(dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])); };   // ktoś z Lootlogiem stoi na mapie potwora
 
   // =============== RUCH / WALKA ===============
-  const npcOnMap = id => { try { return Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n).find(d => +d.id === +id || +d.npcId === +id) || null; } catch (err) { return null; } };
+  const npcOnMap = m => { try { const l = Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n); return l.find(d => d.nick === m[1]) || l.find(d => +d.id === +m[0] || +d.tpl === +m[0]) || null; } catch (err) { return null; } };   // po nicku (instancja NPC ma inne id niż szablon)
+  const mapIdsFor = m => { const ids = []; try { const mp = window.HHX.db().maps; Object.keys(mp).forEach(k => { if (mp[k].name === m[6]) ids.push(String(k)); }); } catch (err) {} if (!ids.length) ids.push(String(m[3])); return ids; };     // ta sama nazwa może mieć kilka id map
+  const onMonMap = m => { try { const d = E().map.d; return d.name === m[6] || mapIdsFor(m).includes(String(d.id)); } catch (err) { return false; } };
   function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
   function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
   function attack(d) {                                                                // atak NPC – kolejno znane drogi; wynik trafia do logu
-    const e = E(), id = d.id; let how = null;
+    const e = E(), id = d.id; let how = null; console.log('[Elita2] atak na NPC', Object.keys(d).reduce((o, k) => { if (typeof d[k] !== 'object' && typeof d[k] !== 'function') o[k] = d[k]; return o; }, {}));
     try { if (typeof window._g === 'function') { window._g('fight&a=attack&ff=1&id=-' + id); how = '_g fight attack'; } } catch (err) {}
     return how;
   }
@@ -265,11 +267,11 @@
       const m = Logic.mon(j.mon);
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
       if (j.stage === 'travel') {
-        const cur = String(E().map.d.id);
-        if (cur === String(m[3])) { j.stage = 'hunt'; save(); } else if (now() - lastStep > 1200) { lastStep = now(); log('podróż:', goMap(m[3])); }
+        if (onMonMap(m) || npcOnMap(m)) { j.stage = 'hunt'; save(); }
+        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; } log('podróż:', r + (ids.length > 1 ? ' [mapy o tej nazwie: ' + ids.join(',') + ']' : '')); }
       }
       if (j.stage === 'hunt') {
-        const d = npcOnMap(m[0]);
+        const d = npcOnMap(m);
         if (E().battle && E().battle.show) { j.fought = true; return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
         if (j.fought) { S.kills[m[0]] = now(); S.job = null; save(); log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d) { const st = statusOf(m); if (now() - j.t > 120000) { S.kills[m[0]] = S.kills[m[0]] || now(); S.job = null; save(); log(m[1], 'nie stoi na mapie – wracam do planowania'); } else if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
