@@ -2026,8 +2026,9 @@ try {
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, S.sel[m[0]].diff, S.mode); return { m, st, c }; });
-    const rank = r => ({ up: 0, unknown: 1, soon: 2, down: 3 }[r.st.s]);
-    return rows.sort((a, b) => rank(a) - rank(b) || (a.st.left || 0) - (b.st.left || 0));
+    const key = r => r.st.s === 'up' ? 0 : r.st.s === 'unknown' ? 1e9 : r.st.left;         // najpierw potwór z najmniejszym czasem do respawnu
+    const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                            // przy remisie – bez przelogowania
+    return rows.sort((a, b) => key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
   }
   let busy = false, lastStep = 0;
   async function loop() {
