@@ -162,7 +162,12 @@
   let api = null, root = null;
   const S = { chars: {}, sel: {}, mult: 3, mode: 'lowest', kills: {}, job: null, auto: false, relog: null };
   const save = () => { if (api) api.storage.set('state', S); };
-  const log = (...a) => { console.log('[Elita2]', ...a); if (logEl) logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 7).join('\n'); };
+  const LOGKEY = 'elita2_log_v1'; let LOGBUF = []; try { LOGBUF = JSON.parse(localStorage.getItem(LOGKEY) || '[]'); } catch (err) {}
+  let winLog = null;                                                                // okno logu i stanu (osobne, pływające)
+  const hms = t => new Date(t).toTimeString().slice(0, 8);
+  const log = (...a) => { const txt = a.join(' '); console.log('[Elita2]', txt);
+    LOGBUF.push([now(), txt]); if (LOGBUF.length > 300) LOGBUF = LOGBUF.slice(-300); try { localStorage.setItem(LOGKEY, JSON.stringify(LOGBUF)); } catch (err) {}
+    if (logEl) logEl.textContent = txt + '\n' + logEl.textContent.split('\n').slice(0, 7).join('\n'); if (winLog) winLog.refreshLog(); };
   let logEl = null;
 
   function readMe() {
@@ -360,13 +365,41 @@
     } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
   }
 
+  // stan: jak dodatek widzi zaznaczone potwory (do okna diagnostycznego)
+  function diag() {
+    const rows = [], cur = (() => { try { const d = E().map.d; return d.name + ' #' + d.id; } catch (err) { return '?'; } })(), mc = chars().filter(c => String(c.id) === me());
+    Object.keys(S.sel).filter(id => S.sel[id].on).forEach(id => {
+      const m = Logic.mon(id); if (!m) return; const st = statusOf(m), dm = S.dom && S.dom[id], tile = !!(dm && now() - dm.at < 15000 && !(S.ign && S.ign[id]));
+      const pk = Logic.pick(chars(), m, DIFF0, S.sel[id].char), sk = ((S.skip || {})[id] || 0) - now(), onHere = onMonMap(m), seen = onHere ? !!npcOnMap(m) : null;
+      const elMe = mc.length ? Logic.eligible(mc, m, DIFF0).length > 0 : false;
+      const r = { m, st, tile, pk, sk, onHere, seen, elMe, rank: rankOf({ m, st }) };
+      r.dec = !pk ? 'brak pasującej postaci (żadna nie mieści się w zakresie lvl)' : sk > 0 ? 'pominięty jeszcze ' + Math.round(sk / 1000) + ' s' : (S.job && String(S.job.mon) === String(id)) ? 'ZADANIE (' + S.job.stage + (S.job.wait ? ', czekam' : '') + ')' : ['okno otwarte', 'po maks./zaraz okno', 'brak timera – pilnuję', 'odlicza'][r.rank];
+      rows.push(r); });
+    return { cur, me: (mc[0] || {}).nick || me(), job: S.job, rows };
+  }
+  function openWin() {
+    if (winLog) { winLog.n.style.display = 'block'; winLog.refresh(); return; }
+    const n = el('div', null, null, 'position:fixed;right:12px;bottom:12px;width:640px;height:420px;min-width:320px;min-height:200px;z-index:2147483000;background:#14141bf2;color:#e8e8ee;border:1px solid #556;border-radius:6px;font:11px/1.35 monospace;display:flex;flex-direction:column;resize:both;overflow:hidden');
+    const bar = el('div', 'Elita II – stan i log', null, 'cursor:move;background:#2a2a3a;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;user-select:none');
+    bar.appendChild(el('span', '✕', () => { n.style.display = 'none'; S.logOpen = false; save(); }, 'cursor:pointer;padding:0 4px'));
+    const st = el('div', null, null, 'padding:4px 6px;border-bottom:1px solid #445;overflow:auto;flex:0 0 40%;white-space:pre-wrap'), lg = el('div', null, null, 'padding:4px 6px;overflow:auto;flex:1;white-space:pre-wrap;color:#9c9');
+    n.append(bar, st, lg); document.body.appendChild(n);
+    let dx = 0, dy = 0, drag = false; bar.onpointerdown = e => { drag = true; const r = n.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; bar.setPointerCapture(e.pointerId); };
+    bar.onpointermove = e => { if (drag) { n.style.left = (e.clientX - dx) + 'px'; n.style.top = (e.clientY - dy) + 'px'; n.style.right = 'auto'; n.style.bottom = 'auto'; } }; bar.onpointerup = () => { drag = false; };
+    const fmtS = x => x.st.s === 'unknown' ? 'brak timera' : x.st.s === 'up' ? 'po maks. czasie' : x.st.s === 'soon' ? 'okno otwarte' + (x.st.left ? ' (do maks. ' + x.st.left + ' s)' : '') : 'za ' + fmt(x.st.left);
+    const refresh = () => { try { const d = diag(); let t = 'Teraz: ' + d.me + ' @ ' + d.cur + '\nZadanie: ' + (d.job ? ((Logic.mon(d.job.mon) || [])[1] + ' • ' + d.job.stage + (d.job.wait ? ' • czekam' : '') + ' • ' + ((S.chars[d.job.char] || {}).nick || d.job.char)) : '—') + '\nAuto: ' + (S.auto ? 'WŁ' : 'WYŁ') + '\n─ zaznaczone potwory ─\n';
+      d.rows.sort((a, b) => a.rank - b.rank).forEach(x => { t += (x.seen ? '👁 ' : x.onHere ? '∅ ' : '  ') + x.m[1] + ' (' + x.m[2] + ') | ' + fmtS(x) + (x.tile ? ' [Lootlog]' : x.st.s === 'unknown' ? '' : ' [pamięć]') + ' | postać: ' + (x.pk ? x.pk.nick : '—') + (x.elMe ? ' (obecna pasuje)' : '') + ' | ' + x.dec + (x.seen ? ' | WIDOCZNY NA MAPIE' : x.onHere ? ' | na mapie, nie widać' : '') + '\n'; });
+      if (!d.rows.length) t += '(nic nie zaznaczono)\n'; st.textContent = t; } catch (err) { st.textContent = 'błąd stanu: ' + err.message; } };
+    const refreshLog = () => { const atEnd = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 8; lg.textContent = LOGBUF.map(r => hms(r[0]) + ' ' + r[1]).join('\n'); if (atEnd) lg.scrollTop = lg.scrollHeight; };
+    winLog = { n, refresh, refreshLog }; refresh(); refreshLog(); lg.scrollTop = lg.scrollHeight; setInterval(() => { if (n.style.display !== 'none') refresh(); }, 1500); S.logOpen = true; save();
+  }
   // =============== UI ===============
   const el = (t, txt, fn, st) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; if (fn) n.onclick = fn; if (st) n.style.cssText = st; return n; };
   const fmt = s => s == null ? '–' : (s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
   function render() {
     if (!root) return; root.textContent = ''; root.style.font = '12px sans-serif'; root.style.color = '#e8e8ee'; root.style.padding = '6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
-    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
+    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Okno logu', () => openWin()), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
@@ -391,11 +424,11 @@
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { openWin, diag, logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
-    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); if (S.logOpen !== false) openWin(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
