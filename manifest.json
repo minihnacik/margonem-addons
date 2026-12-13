@@ -16,6 +16,13 @@
       "version": "0.2",
       "file": "mods/spelltrigger/spelltrigger.js",
       "description": "Warunkowanie ruchów w walce: zestawy, kolejka, warunki i cele"
+    },
+    {
+      "id": "elite2",
+      "name": "Elita II",
+      "version": "0.1",
+      "file": "mods/elite2/elite2.js",
+      "description": "Polowanie na potwory elita II: konfiguracja, wybór postaci wg przewagi lvl, podróż, respawn"
     }
   ]
 }

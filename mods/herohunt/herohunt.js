@@ -932,7 +932,21 @@
   } else startHH();                                                // tryb samodzielny
 
   // ---------- API do konsoli ----------
+  // publiczne API nawigacji dla innych modułów (np. Elita II): jeden krok w stronę mapy docelowej; wywołuj co ~1,2 s
+  function navStep(target) {
+    try {
+      const e = E(); if (!e || !ready()) return 'gra nie gotowa';
+      const cur = String(e.map.d.id); target = String(target); if (cur === target) return 'na miejscu';
+      const hp = [e.hero.d.x | 0, e.hero.d.y | 0], hop = nextHop(cur, hp, target); if (hop === null) return 'brak trasy do mapy ' + target;
+      const m = db.maps[cur]; if (!m) return 'nieznana mapa ' + cur;
+      let bg = null, bd = Infinity; m.gw.forEach(g => { if (String(g.to) === String(hop) && !isBad(cur, g)) { const d = cheb(hp, [g.x, g.y]); if (d < bd) { bd = d; bg = g; } } });
+      if (!bg) return 'brak przejścia do ' + hop;
+      const nd = exitNpcAt(bg.x, bg.y); if (nd && cheb(hp, [bg.x, bg.y]) <= 1) { talkNpc(nd); return 'rozmowa z NPC wyjścia → ' + hop; }
+      moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
+    } catch (err) { return 'błąd nawigacji: ' + err.message; }
+  }
   window.HHX = {
+    navStep,
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }

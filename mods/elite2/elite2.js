@@ -1,0 +1,279 @@
+/* Elita II – polowanie na potwory rangi elita II (moduł panelu, wersja początkowa)
+ * Konfiguracja: wybór potworów + minimalna przewaga levelowa. Zbiera postacie konta, sprawdza lootlog,
+ * wybiera postać, prowadzi ją na mapę potwora (trasowanie HeroHunta) i czeka na odrodzenie.
+ * Czas odrodzenia: dokumentacja „Mechanika walk”: 40 + 10.85·min(200,lvl) − 0.02721·min(200,lvl)² s (rozrzut ±10%),
+ * dzielony przez mnożnik serwera (Nyras: 3.0 = skrócenie o 66,67%). */
+(function () {
+  'use strict';
+  // [npcId, nazwa, lvl, mapId, x, y, nazwaMapy]
+  const MON = [
+    [146914,"Mushita",23,580,23,11,"Grota Dzikiego Kota"],
+    [18984,"Kotołak Tropiciel",27,632,51,75,"Las Tropicieli"],
+    [222511,"Shae Phu",30,5738,25,24,"Przeklęta Strażnica - podziemia p.2 s.1"],
+    [256372,"Zorg Jednooki Baron",33,2532,17,57,"Schowek na Łupy"],
+    [264342,"Władca rzek",37,727,9,11,"Podmokła Dolina"],
+    [207860,"Gobbos",40,3149,10,7,"Jaskinia Pogardy"],
+    [160694,"Tyrtajos",42,4157,13,13,"Pieczara Kwiku - sala 2"],
+    [235051,"Tollok Shimger",47,5293,48,5,"Skalne Turnie"],
+    [62345,"Szczęt alias Gładki",47,2308,12,76,"Stary Kupiecki Trakt"],
+    [190472,"Agar",51,177,18,38,"Mokra Grota p.2"],
+    [16818,"Razuglag Oklash",51,125,5,6,"Stare Wyrobisko p.3"],
+    [80749,"Foverk Turrim",57,2729,19,21,"Lazurytowa Grota p.4"],
+    [256374,"Owadzia Matka",58,5395,33,15,"Kopalnia Kapiącego Miodu p.2 - sala Owadziej Matki"],
+    [37049,"Furruk Kozug",66,3437,42,14,"Jaskinia Gnollich Szamanów - komnata Kozuga"],
+    [76767,"Vari Kruger",66,2646,4,4,"Namiot Vari Krugera"],
+    [268359,"Jotun",70,6537,11,22,"Kamienna Jaskinia - sala 3"],
+    [271630,"Tollok Utumutu",73,6633,7,18,"Głębokie Skałki p.4"],
+    [271629,"Tollok Atamatu",73,6632,13,20,"Głębokie Skałki p.3"],
+    [271623,"Lisz",75,6627,16,18,"Krypty Dusz Śniegu p.3 - komnata Lisza"],
+    [271624,"Grabarz świątynny",80,6623,28,14,"Erem Czarnego Słońca p.5"],
+    [271628,"Wielka Stopa",82,3530,13,8,"Firnowa Grota p.2 s.1"],
+    [271625,"Podły zbrojmistrz",82,6615,25,5,"Świątynia Andarum - zbrojownia"],
+    [271626,"Choukker",84,6634,40,19,"Wylęgarnia Choukkerów p.1"],
+    [278128,"Nadzorczyni krasnoludów",88,6772,28,54,"Kopalnia Margorii"],
+    [278129,"Morthen",89,6774,21,11,"Margoria - Sala Królewska"],
+    [278190,"Leśne Widmo",92,1325,20,16,"Zapomniany Święty Gaj p.3"],
+    [122272,"Żelazoręki Ohydziarz",92,3466,43,14,"Grota Samotnych Dusz p.6"],
+    [32613,"Goplana",93,1151,12,7,"Kamienna Strażnica - Sanktuarium"],
+    [13324,"Gnom Figlid",96,6781,21,20,"Zagrzybiałe Ścieżki p.3"],
+    [15835,"Centaur Zyfryd",99,3765,47,25,"Dolina Centaurów"],
+    [198558,"Kambion",101,4998,10,6,"Namiot Kambiona"],
+    [45696,"Jertek Moxos",105,6938,19,23,"Podziemia Zniszczonej Wieży p.5"],
+    [273386,"Miłośnik rycerzy",108,6944,30,42,"Zabłocona Jama p.2 - Sala Błotnistych Odmętów"],
+    [273385,"Miłośnik magii",108,6946,39,15,"Zabłocona Jama p.2 - Sala Magicznego Błota"],
+    [273384,"Miłośnik łowców",108,6945,33,31,"Zabłocona Jama p.2 - Sala Duszącej Stęchlizny"],
+    [296118,"Łowca czaszek",112,7066,25,14,"Skalne Cmentarzysko p.4"],
+    [296267,"Ozirus Władca Hieroglifów",115,7069,22,13,"Piramida Pustynnego Władcy p.3"],
+    [318402,"Morski potwór",118,7357,9,12,"Jama Morskiej Macki p.1 - sala 3"],
+    [318548,"Krab pustelnik",124,7370,7,7,"Opuszczony statek - pokład"],
+    [319132,"Borgoros Garamir III",124,7368,16,7,"Twierdza Rogogłowych - Sala Byka"],
+    [318758,"Stworzyciel",125,7375,22,10,"Piaskowa Pułapka - Grota Piaskowej Śmierci"],
+    [296266,"Ifryt",128,7057,13,52,"Wulkan Politraki p.1 - sala 3"],
+    [120472,"Młody Jack Truciciel",131,3409,25,16,"Ukryta Grota Morskich Diabłów - magazyn"],
+    [296269,"Helga Opiekunka Rumu",131,1527,15,23,"Ukryta Grota Morskich Diabłów - siedziba"],
+    [296270,"Henry Kaprawe Oko",131,1526,14,14,"Ukryta Grota Morskich Diabłów - skarbiec"],
+    [318760,"Eol",135,7352,12,8,"Piaszczysta Grota p.1 - sala 2"],
+    [192595,"Grubber Ochlaj",136,6956,15,10,"Kopalnia Żółtego Kruszcu p.2 - sala 2"],
+    [333058,"Mistrz Worundriel",139,7466,24,31,"Kuźnia Worundriela - Komnata Żaru"],
+    [319133,"Wójt Fistuła",144,7340,13,7,"Chata wójta Fistuły p.1"],
+    [319134,"Teściowa Rumcajsa",145,6989,13,7,"Chata Teściowej"],
+    [333107,"Berserker Amuno",148,7454,23,13,"Cenotaf Berserkerów p.1 - sala 2"],
+    [333060,"Fodug Zolash",150,7441,16,5,"Mała Twierdza - sala główna"],
+    [333264,"Goons Asterus",154,7474,18,11,"Lokum Złych Goblinów - warsztat"],
+    [154609,"Adariel",155,1322,20,25,"Laboratorium Adariel"],
+    [320880,"Burkog Lorulk",160,5856,19,16,"Grota Orczej Hordy p.2 s.3"],
+    [333108,"Sheba Orcza Szamanka",160,5851,16,10,"Grota Orczych Szamanów p.3 s.1"],
+    [228348,"Shakkru",160,5851,12,4,"Grota Orczych Szamanów p.3 s.1"],
+    [227363,"Duch Władcy Klanów",165,5872,15,30,"Nawiedzone Kazamaty p.4"],
+    [227436,"Bragarth Myśliwy Dusz",170,5861,22,26,"Sala Rady Orków"],
+    [227435,"Fursharag Pożeracz Umysłów",170,5861,9,10,"Sala Rady Orków"],
+    [227434,"Ziuggrael Strażnik Królowej",170,5861,40,7,"Sala Rady Orków"],
+    [227417,"Lusgrathera Królowa Pramatka",175,5862,22,23,"Sala Królewska"],
+    [320746,"Królowa Śniegu",175,7345,21,9,"Kryształowa Grota - Sala Smutku"],
+    [344659,"Wrzosera",177,6055,11,48,"Drzewo Dusz p.2"],
+    [344657,"Chryzoprenia",177,6055,29,8,"Drzewo Dusz p.2"],
+    [344679,"Cantedewia",177,6055,49,21,"Drzewo Dusz p.2"],
+    [342484,"Ogr Stalowy Pazur",183,7693,16,10,"Ogrza Kawerna p.4"],
+    [241643,"Torunia Ankelwald",186,6053,17,5,"Krypty Bezsennych p.3"],
+    [345546,"Pięknotka Mięsożerna",189,4185,30,39,"Skarpa Trzech Słów"],
+    [58697,"Breheret Żelazny Łeb",192,2063,29,11,"Przysiółek Valmirów"],
+    [342481,"Cerasus",193,7689,10,17,"Starodrzew Przedwiecznych p.2"],
+    [342482,"Mysiur Myświórowy Król",197,7701,19,7,"Szlamowe Kanały p.2 - sala 3"],
+    [234251,"Sadolia Nadzorczyni Hurys",200,5940,18,11,"Przerażające Sypialnie"],
+    [234424,"Sataniel Skrytobójca",204,7695,20,14,"Sala Skaryfikacji Grzeszników"],
+    [234361,"Bergermona Krwawa Hrabina",204,5945,43,60,"Sale Rozdzierania"],
+    [234429,"Annaniel Wysysacz Marzeń",204,5941,26,22,"Tajemnicza Siedziba"],
+    [234431,"Gothardus Kolekcjoner Głów",204,5941,44,22,"Tajemnicza Siedziba"],
+    [234421,"Zufulus Smakosz Serc",205,5943,47,30,"Sala Tysiąca Świec"],
+    [52950,"Czempion Furboli",210,1912,16,9,"Zalana Grota"],
+    [25041,"Arachniregina Colosseus",214,1159,12,14,"Arachnitopia p.6"],
+    [25124,"Rycerz z za małym mieczem",214,1159,8,9,"Arachnitopia p.6"],
+    [360457,"Al'diphrin Ilythirahel",218,7859,23,11,"Erem Aldiphrina"],
+    [365024,"Marlloth Malignitas",220,7864,29,14,"Ołtarz Pajęczej Bogini"],
+    [368335,"Arytodam olbrzymi",226,7827,27,58,"Gnijące Topielisko"],
+    [368336,"Mocny Maddoks",231,7843,9,9,"Jaszczurze Korytarze p.2 - sala 5"],
+    [379559,"Fangaj",235,8181,33,33,"Gardziel Podgnitych Mchów p.3"],
+    [400159,"Luna",237,8556,6,27,"Nocna Pustelnia p.2"],
+    [400160,"Noumenia",237,8556,56,30,"Nocna Pustelnia p.2"],
+    [127762,"Dendroculus",240,3597,35,46,"Źródło Zakorzenionego Ludu"],
+    [398437,"Silvanasus",241,3628,8,17,"Krzaczasta Grota - sala główna"],
+    [188257,"Tolypeutes",245,5662,5,6,"Złota Góra p.3 - sala 2"],
+    [53398,"Cuaitl Citlalin",250,5672,13,8,"Chantli Cuaitla Citlalina"],
+    [188256,"Yaotl",258,5695,7,10,"Zachodni Mictlan p.9"],
+    [54716,"Quetzalcoatl",258,5685,11,9,"Wschodni Mictlan p.9"],
+    [379560,"Wabicielka",260,8187,19,13,"Siedlisko Przyjemnej Woni - źródło"],
+    [383726,"Pogardliwa Sybilla",263,4057,10,10,"Potępione Zamczysko - pracownia"],
+    [399621,"Wysłannik Tellarów",267,8541,55,66,"Krater Uwięzienia"],
+    [398426,"Fovos",270,8554,9,10,"Szepczące Wyrwy p.3"],
+    [185508,"Chopesz",272,3035,34,36,"Pustynne Katakumby - Komnata Gwałtownej Śmierci"],
+    [60538,"Neferkar Set",274,3039,47,62,"Pustynne Katakumby - Grobowiec Seta"],
+    [115000,"Chaegd Agnrakh",280,3341,25,21,"Świątynia Hebrehotha - sala czciciela"],
+    [115103,"Vaenra Charkhaam",280,3340,29,27,"Świątynia Hebrehotha - sala ofiary"],
+    [207430,"Terrozaur",280,3327,84,48,"Urwisko Vapora"],
+    [398424,"Mazurnik Przybrzeżny",284,8532,42,79,"Źródło Narumi"],
+    [240586,"Nymphemonia",287,6065,11,8,"Drzewo Życia p.3"],
+    [63630,"Artenius",300,2353,36,46,"Sala Lodowej Magii"],
+    [63629,"Furion",300,2356,31,21,"Sala Mroźnych Strzał"],
+    [63628,"Zorin",300,2354,20,42,"Sala Mroźnych Szeptów"]
+  ];
+  const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
+  const now = () => Date.now();
+
+  // =============== LOGIKA (czysta, testowalna) ===============
+  const Logic = {
+    MON,
+    mon: id => MON.find(m => m[0] === +id) || null,
+    respawnSec(lvl, mult) { const l = Math.min(200, lvl); return (40 + 10.85 * l - 0.02721 * l * l) / (mult || 1); },        // wartość oczekiwana (s)
+    respawnWindow(lvl, mult) { const t = Logic.respawnSec(lvl, mult); return [t * 0.9, t * 1.1]; },
+    eligible(chars, mon, minDiff) { return chars.filter(c => c.lvl >= mon[2] + (minDiff | 0)).sort((a, b) => a.lvl - b.lvl); },  // od najniższej, która wystarcza
+    pick(chars, mon, minDiff, mode) { const l = Logic.eligible(chars, mon, minDiff); if (!l.length) return null; return mode === 'highest' ? l[l.length - 1] : l[0]; },
+    // status potwora: 'up' (powinien stać), 'soon' (w oknie odrodzenia), 'down' (martwy), 'unknown' (brak danych)
+    status(lastKill, lvl, mult, t) {
+      if (!lastKill) return { s: 'unknown', left: null };
+      const w = Logic.respawnWindow(lvl, mult), el = ((t || now()) - lastKill) / 1000;
+      if (el >= w[1]) return { s: 'up', left: 0 }; if (el >= w[0]) return { s: 'soon', left: Math.round(w[1] - el) }; return { s: 'down', left: Math.round(w[0] - el) };
+    },
+    // lootlog: ogólny parser – akceptuje tablicę wpisów lub obiekt {entries|data|items:[…]}; wpis ma pole z nazwą/ID potwora i czas
+    parseLoot(json, mon, t) {
+      const arr = Array.isArray(json) ? json : (json && (json.entries || json.data || json.items || json.logs || json.fights)) || [];
+      const out = []; (arr || []).forEach(r => { const s = JSON.stringify(r); if (s.indexOf(mon[1]) < 0 && s.indexOf('"' + mon[0] + '"') < 0 && s.indexOf(':' + mon[0]) < 0) return;
+        let ts = r.time || r.ts || r.timestamp || r.date || r.created || r.t; if (typeof ts === 'string') ts = Date.parse(ts) || +ts; if (ts && ts < 1e11) ts *= 1000; out.push({ at: ts || null, who: r.nick || r.player || r.char || r.user || null, raw: r }); });
+      return out;
+    }
+  };
+
+  // =============== DANE KONTA / STAN ===============
+  let api = null, root = null;
+  const S = { chars: {}, sel: {}, mult: 3, mode: 'lowest', lootUrl: '', lootEvery: 60, kills: {}, job: null, auto: false, relog: null };
+  const save = () => { if (api) api.storage.set('state', S); };
+  const log = (...a) => { console.log('[Elita2]', ...a); if (logEl) logEl.textContent = a.join(' ') + '\n' + logEl.textContent.split('\n').slice(0, 7).join('\n'); };
+  let logEl = null;
+
+  function readMe() {                                          // zapisz bieżącą postać (konto poznajemy kolejno, przy każdym zalogowaniu)
+    const e = E(); if (!e || !e.hero || !e.hero.d || !(e.hero.d.lvl > 0)) return null;
+    const d = e.hero.d, id = String(d.id); const c = S.chars[id] = Object.assign(S.chars[id] || {}, { id, nick: d.nick, lvl: d.lvl, prof: d.prof, seen: now() }); return c;
+  }
+  const me = () => { const e = E(); return e && e.hero && e.hero.d ? String(e.hero.d.id) : null; };
+  const chars = () => Object.values(S.chars);
+
+  // lista postaci z ekranu wyboru: ustalana sondą (patrz probe) – tu próba ogólna
+  function readAccountChars() {
+    const e = E(), found = [];
+    ['charactersList', 'characters', 'chars', 'accountChars'].forEach(k => { try { const v = e && (e[k] || (e.hero && e.hero[k])); if (v && typeof v === 'object') Object.values(v).forEach(x => { if (x && (x.nick || x.name) && (x.id || x.char_id)) found.push({ id: String(x.id || x.char_id), nick: x.nick || x.name, lvl: x.lvl || x.level || 0, prof: x.prof || x.profession }); }); } catch (err) {} });
+    found.forEach(f => { S.chars[f.id] = Object.assign(S.chars[f.id] || {}, f); });
+    return found.length;
+  }
+
+  // =============== LOOTLOG (zewnętrzny) ===============
+  const loot = { at: 0, data: null, err: null };
+  async function fetchLoot(mon) {
+    if (!S.lootUrl) return null;
+    const url = S.lootUrl.replace('{id}', mon[0]).replace('{name}', encodeURIComponent(mon[1]));
+    try { const r = await fetch(url, { credentials: 'omit' }); const j = await r.json(); loot.at = now(); loot.data = j; loot.err = null; return Logic.parseLoot(j, mon); }
+    catch (err) { loot.err = String(err && err.message || err); return null; }
+  }
+  // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity
+  async function someoneFighting(mon) { const l = await fetchLoot(mon); if (!l) return false; const t = now(); return l.some(x => x.at && t - x.at < 90000 && x.who !== (S.chars[me()] || {}).nick); }
+  async function lastKillFromLoot(mon) { const l = await fetchLoot(mon); if (!l || !l.length) return null; return Math.max.apply(null, l.map(x => x.at || 0)) || null; }
+
+  // =============== RUCH / WALKA ===============
+  const npcOnMap = id => { try { return Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n).find(d => +d.id === +id || +d.npcId === +id) || null; } catch (err) { return null; } };
+  function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
+  function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
+  function attack(d) {                                                                // atak NPC – kolejno znane drogi; wynik trafia do logu
+    const e = E(), id = d.id; let how = null;
+    try { if (typeof window._g === 'function') { window._g('fight&a=attack&ff=1&id=-' + id); how = '_g fight attack'; } } catch (err) {}
+    return how;
+  }
+
+  // =============== PRZELOGOWANIE (do skalibrowania sondą) ===============
+  function relogTo(charId) {
+    const h = S.relog; if (!h || !h.fn) return 'brak skalibrowanej metody przelogowania – wywołaj Elita2.probe() na ekranie wyboru postaci i wklej wynik';
+    try { return new Function('id', 'return (' + h.fn + ')(id)')(charId) || 'wysłano'; } catch (err) { return 'błąd: ' + err.message; }
+  }
+  function probe() {
+    const e = E(), out = {}; const keys = o => { const s = new Set(); for (let x = o; x && x !== Object.prototype; x = Object.getPrototypeOf(x)) Object.getOwnPropertyNames(x).forEach(k => s.add(k)); return [...s]; };
+    out.engine = e ? keys(e).filter(k => /char|login|logout|relog|account|select|world|user/i.test(k)) : null;
+    out.hero = e && e.hero ? keys(e.hero).filter(k => /char|login|logout|account/i.test(k)) : null;
+    out.heroD = e && e.hero && e.hero.d ? { id: e.hero.d.id, nick: e.hero.d.nick, lvl: e.hero.d.lvl, account: e.hero.d.account, world: e.hero.d.world || e.hero.d.worldName } : null;
+    out.globals = Object.keys(window).filter(k => /char|login|logout|relog|account|loot/i.test(k)).slice(0, 40);
+    out.dom = [...document.querySelectorAll('[class*="char" i],[id*="char" i],[class*="select" i]')].slice(0, 15).map(n => n.tagName + '.' + String(n.className).slice(0, 60) + '#' + n.id + ' «' + (n.textContent || '').trim().slice(0, 40) + '»');
+    out.url = location.href; out.cookies = document.cookie.split(';').map(s => s.split('=')[0].trim());
+    console.log('[Elita2 probe]', out); return JSON.stringify(out, null, 1);
+  }
+
+  // =============== PLANER ===============
+  const cfgOf = id => S.sel[id] || null;
+  function statusOf(m) { return Logic.status(S.kills[m[0]], m[2], S.mult); }
+  function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
+    const act = Object.keys(S.sel).filter(id => S.sel[id].on).map(id => Logic.mon(id)).filter(Boolean);
+    const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, S.sel[m[0]].diff, S.mode); return { m, st, c }; });
+    const rank = r => ({ up: 0, unknown: 1, soon: 2, down: 3 }[r.st.s]);
+    return rows.sort((a, b) => rank(a) - rank(b) || (a.st.left || 0) - (b.st.left || 0));
+  }
+  let busy = false, lastStep = 0;
+  async function loop() {
+    if (busy || !S.auto || !E() || !readMe()) return; busy = true;
+    try {
+      let j = S.job;
+      if (!j) {
+        const cand = plan().find(r => (r.st.s === 'up' || r.st.s === 'unknown' || r.st.s === 'soon') && r.c);
+        if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
+        if (await someoneFighting(cand.m)) { log(cand.m[1] + ': lootlog – ktoś już bije, pomijam'); S.kills[cand.m[0]] = now(); save(); return; }
+        j = S.job = { mon: cand.m[0], char: cand.c.id, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now() }; save(); log('zadanie:', cand.m[1], '→ postać', cand.c.nick);
+      }
+      const m = Logic.mon(j.mon);
+      if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
+      if (j.stage === 'travel') {
+        const cur = String(E().map.d.id);
+        if (cur === String(m[3])) { j.stage = 'hunt'; save(); } else if (now() - lastStep > 1200) { lastStep = now(); log('podróż:', goMap(m[3])); }
+      }
+      if (j.stage === 'hunt') {
+        const d = npcOnMap(m[0]);
+        if (E().battle && E().battle.show) { j.fought = true; return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
+        if (j.fought) { S.kills[m[0]] = now(); S.job = null; save(); log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
+        if (!d) { const st = statusOf(m); if (now() - j.t > 120000) { S.kills[m[0]] = S.kills[m[0]] || now(); S.job = null; save(); log(m[1], 'nie stoi na mapie – wracam do planowania'); } else if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
+        const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
+        if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
+      }
+    } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
+  }
+
+  // =============== UI ===============
+  const el = (t, txt, fn, st) => { const n = document.createElement(t); if (txt != null) n.textContent = txt; if (fn) n.onclick = fn; if (st) n.style.cssText = st; return n; };
+  const fmt = s => s == null ? '–' : (s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
+  function render() {
+    if (!root) return; root.textContent = ''; root.style.cssText = 'font:12px sans-serif;color:#e8e8ee;padding:6px;max-height:480px;overflow:auto';
+    const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
+    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readMe(); readAccountChars(); save(); render(); }));
+    const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
+    const mode = el('select'); [['lowest', 'najniższa wystarczająca'], ['highest', 'najwyższy lvl']].forEach(o => { const p = el('option', o[1]); p.value = o[0]; if (S.mode === o[0]) p.selected = true; mode.appendChild(p); }); mode.onchange = () => { S.mode = mode.value; save(); };
+    const lu = el('input'); lu.placeholder = 'adres lootlogu, np. https://…/api?mob={id}'; lu.value = S.lootUrl; lu.style.cssText = 'width:230px'; lu.onchange = () => { S.lootUrl = lu.value.trim(); save(); };
+    top.append(el('span', 'mnożnik respawnu'), mult, mode, lu); root.appendChild(top);
+    root.appendChild(el('div', 'Postacie konta (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak – zaloguj się kolejno na postacie'), null, 'margin-bottom:6px;color:#aab'));
+    const pl = plan();
+    if (S.job) root.appendChild(el('div', 'Zadanie: ' + (Logic.mon(S.job.mon) || [])[1] + ' • etap: ' + S.job.stage + ' • ' + ((S.chars[S.job.char] || {}).nick || S.job.char), null, 'color:#7fd;margin-bottom:6px'));
+    const filter = el('input'); filter.placeholder = 'szukaj potwora…'; filter.style.cssText = 'width:100%;margin-bottom:4px'; root.appendChild(filter);
+    const tbl = el('div'); root.appendChild(tbl);
+    const draw = () => { tbl.textContent = ''; const q = filter.value.toLowerCase();
+      MON.filter(m => !q || m[1].toLowerCase().includes(q) || m[6].toLowerCase().includes(q)).forEach(m => {
+        const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, diff: 13 }), st = statusOf(m), pk = Logic.pick(chars(), m, c.diff, S.mode);
+        const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
+        const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; save(); };
+        const df = el('input'); df.type = 'number'; df.value = c.diff; df.title = 'min. przewaga lvl'; df.style.width = '40px'; df.onchange = () => { c.diff = +df.value | 0; save(); draw(); };
+        const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
+        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), df, el('span', pk ? pk.nick : 'brak postaci', null, 'width:90px;color:' + (pk ? '#bde' : '#c88')), el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
+        tbl.appendChild(row); }); };
+    filter.oninput = draw; draw();
+    logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
+  }
+
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, fetchLoot, loot: () => loot, step: loop,
+    setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
+  function start(a) {
+    api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); root = api.container;
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+  }
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  else if (typeof module !== 'undefined') module.exports = Logic;
+})();
