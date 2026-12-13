@@ -116,6 +116,7 @@
     [63629,"Furion",300,2356,31,21,"Sala Mroźnych Strzał"],
     [63628,"Zorin",300,2354,20,42,"Sala Mroźnych Szeptów"]
   ];
+  const DIFF0 = 36;                                                                  // domyślna przewaga levelowa na Nyras
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
   const now = () => Date.now();
 
@@ -296,7 +297,7 @@
     const tbl = el('div'); root.appendChild(tbl);
     const draw = () => { tbl.textContent = ''; const q = filter.value.toLowerCase();
       MON.filter(m => !q || m[1].toLowerCase().includes(q) || m[6].toLowerCase().includes(q)).forEach(m => {
-        const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, diff: 13 }), st = statusOf(m), pk = Logic.pick(chars(), m, c.diff, S.mode);
+        const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, diff: DIFF0 }), st = statusOf(m), pk = Logic.pick(chars(), m, c.diff, S.mode);
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; save(); };
         const df = el('input'); df.type = 'number'; df.value = c.diff; df.title = 'min. przewaga lvl'; df.style.width = '40px'; df.onchange = () => { c.diff = +df.value | 0; save(); draw(); };
@@ -310,7 +311,7 @@
   const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, probe2, avatars, clickAvatar, scan: () => { S.scan = { on: true, tries: {}, at: 0 }; save(); return 'start'; }, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
-    api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); root = api.container;
+    api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
