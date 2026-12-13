@@ -274,7 +274,7 @@
     const dm = S.dom && S.dom[m[0]], t = now();                                                  // okno Lootloga w grze (odczyt < 15 s temu) ma pierwszeństwo
     if (dm && t - dm.at < 15000 && S.ign && S.ign[m[0]]) { if (dm.state === 'before') delete S.ign[m[0]]; }   // timer znów odlicza (prawdziwe zabicie) – wracamy do odczytu z okna
     if (dm && t - dm.at < 15000 && !(S.ign && S.ign[m[0]])) {                                       // biały = przed oknem (odliczanie do otwarcia), pomarańczowy = okno otwarte, czerwony = po oknie
-      if (dm.state === 'window') return { s: 'soon', left: 0 };                                    // okno otwarte (pomarańczowy)
+      if (dm.state === 'window') return { s: 'soon', left: Math.max(0, dm.sec - Math.round((t - dm.at) / 1000)) };                                    // okno otwarte (pomarańczowy)
       if (dm.state === 'over') return { s: 'up', left: 0 };                                       // po maks. czasie (czerwony) – stoi albo ktoś go zbił bez naszej wiedzy
       const r = dm.sec - Math.round((t - dm.at) / 1000); return r <= 0 ? { s: 'soon', left: 0 } : { s: 'down', left: r }; }
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
@@ -325,10 +325,10 @@
       const standing = !!(j && j.stage === 'hunt' && Logic.mon(j.mon) && npcOnMap(Logic.mon(j.mon)));        // potwór stoi przed nami – nic nie przerywa dobijania go
       if (j && !j.wait && !j.fought && !inBattle() && !standing) {                                                  // pilniejszy potwór (okno blisko maks., przeterminowany timer) przerywa bieżące zadanie
         const rows = plan(), cur = rows.find(r => String(r.m[0]) === String(j.mon)), o = rows.find(r => r.c);
-        if (o && cur && String(o.m[0]) !== String(j.mon) && (rankOf(o) < rankOf(cur) || (rankOf(o) === 0 && rankOf(cur) === 0 && o.st.left < cur.st.left - 20))) { log('pilniejszy: ' + o.m[1] + ' (' + (o.st.s === 'soon' ? 'okno, do maks. ' + o.st.left + ' s' : o.st.s) + ') zamiast ' + cur.m[1]); S.job = j = null; save(); }
+        if (o && cur && String(o.m[0]) !== String(j.mon) && rankOf(o) < rankOf(cur)) { log('pilniejszy: ' + o.m[1] + ' (' + (o.st.s === 'soon' ? 'okno, do maks. ' + o.st.left + ' s' : o.st.s) + ') zamiast ' + cur.m[1]); S.job = j = null; save(); }
         else if (!cur && o) { log('zadanie ' + Logic.mon(j.mon)[1] + ' nieaktualne – wybieram od nowa'); S.job = j = null; save(); }
       }
-      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const o = open(); if (o && String(o.m[0]) !== String(j.mon)) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const o = open(), cr = plan().find(r => String(r.m[0]) === String(j.mon)); if (o && String(o.m[0]) !== String(j.mon) && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
