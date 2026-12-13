@@ -1975,6 +1975,15 @@ try {
     return how;
   }
 
+  // podsłuch poleceń _g: włącz Elita2.spy(), zaatakuj potwora ręcznie (prawy przycisk / kliknięcie), potem Elita2.spy(false) i wklej wynik
+  const spyLog = [];
+  function spy(on) {
+    if (typeof window === 'undefined') return;
+    if (on === false) { if (window.__e2g) { window._g = window.__e2g; window.__e2g = null; } return spyLog.join('\n') || 'brak poleceń'; }
+    if (window.__e2g) return 'już włączony'; spyLog.length = 0; window.__e2g = window._g;
+    window._g = function (cmd) { try { spyLog.push(new Date().toLocaleTimeString() + '  ' + String(cmd).slice(0, 160)); } catch (err) {} return window.__e2g.apply(this, arguments); }; return 'podsłuch włączony – zaatakuj potwora ręcznie, potem wpisz Elita2.spy(false)';
+  }
+
   // =============== PRZELOGOWANIE ===============
   // Natywny relogger: .relogger__char-group[data-world="nyras"] > .relogger__one-character. Awatar postaci rozpoznajemy po ikonie (= pole icon z characterList)
   // i po kolejności (lista Nyras posortowana rosnąco wg lvl). Klikamy WYŁĄCZNIE w grupie Nyras i tylko gdy ikona się zgadza.
@@ -2090,7 +2099,7 @@ try {
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, probe2, avatars, clickAvatar, step: loop,
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, probe2, avatars, clickAvatar, step: loop,
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
