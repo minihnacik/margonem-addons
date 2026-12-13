@@ -2087,7 +2087,7 @@ try {
         if (!cand) { cand = plan().find(r => r.c && r.st.s === 'unknown') || plan().find(r => r.c && r.st.s === 'down'); wait = !!cand; }
         else if (cand.st.s === 'down') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
-        if (!wait && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + 120000; save(); return; }
+        if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + 120000; save(); return; }
         j = S.job = { mon: cand.m[0], char: cand.c.id, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now(), wait }; save(); log((wait ? 'czekam na: ' : 'zadanie: ') + cand.m[1], '→ postać', cand.c.nick + '\n' + summary());
       }
       const m = Logic.mon(j.mon);
@@ -2104,13 +2104,15 @@ try {
         const d = npcOnMap(m); if (d) j.seen = true;
         if (inBattle()) { j.fought = true; j.wait = false; return; }
         if (!j.fought && ((j.seen && !d) || ((S.kills[m[0]] || 0) > (j.huntAt || j.t) + 1000))) j.fought = true;          // potwór zniknął po tym, jak był na mapie, albo timer Lootloga się zresetował = zabity
-        if (!j.fought && d && !j.wait && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 300000; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 5 min, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
+        const noHit = !!(S.sel[m[0]] && S.sel[m[0]].noHit);
+        if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 300000; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 5 min, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
         if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + 90000; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 180000; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 3 min, wybieram następnego'); }
           else if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
+        if (noHit) { if (dist > 2 && now() - lastStep > 1500) { lastStep = now(); walkTo(d.x, d.y); } else if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }
         if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
       }
     } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
@@ -2140,7 +2142,8 @@ try {
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; if (!c.on && S.job && String(S.job.mon) === String(m[0])) { S.job = null; log('odznaczono ' + m[1] + ' – zadanie anulowane'); } save(); };
         const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
-        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), chSel, el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
+        const nh = el('input'); nh.type = 'checkbox'; nh.checked = !!c.noHit; nh.title = 'Nie bij: dojdź i stój na potworze, ale nie atakuj (np. bije klanowicz w grupie)'; nh.onchange = () => { c.noHit = nh.checked; save(); };
+        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('label', null, null, 'font-size:11px;color:#c9a;white-space:nowrap').appendChild(nh).parentNode, el('span', 'nie bij', null, 'font-size:11px;color:#c9a'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), chSel, el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
         tbl.appendChild(row); }); };
     filter.oninput = draw; draw();
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
