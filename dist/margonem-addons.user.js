@@ -1939,6 +1939,7 @@ try {
   ];
   const SKIP_MS = 30000;                                                            // na tyle pomijamy potwora po nieudanej próbie (brak trasy, brak walki, nie stoi)
   const RECHECK_MS = 180000;                                                        // potwór bez timera, którego nie sprawdzano tak długo, dostaje wysoki priorytet (głodzenie przez potwory z Lootloga)
+  const LEAD_S = 60;                                                                // potwór z odliczaniem staje się priorytetem, gdy do otwarcia okna zostało tyle sekund
   const ROT_MS = 45000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
   const UP = 10; const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
@@ -2117,7 +2118,7 @@ try {
     S.kills[m[0]] = n; S.ign = S.ign || {}; S.ign[m[0]] = 1; S.job = null; save();
     log(m[1] + ': nie ma go po maks. czasie respawnu – zapisuję zabicie w chwili min. respawnu, następne okno za ' + Math.max(0, Math.round((n + w[0] * 1000 - t) / 1000)) + ' s'); return true;
   }
-  const imminent = r => r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
+  const imminent = r => r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= LEAD_S);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   // ważność: 0 = okno otwarte (najpierw ten, któremu najmniej zostało do maks. respawnu), 1 = po maks. czasie (zweryfikuj i zapisz) lub otwiera się ≤90 s, 2 = brak timera (pilnujemy), 3 = odliczanie
   const rankOf = r => r.st.s === 'soon' ? 0 : (imminent(r) || (r.st.s === 'unknown' && now() - ((S.visit || {})[r.m[0]] || 0) > RECHECK_MS)) ? 1 : (r.st.s === 'up' || r.st.s === 'unknown') ? 2 : 3;     // po maks. czasie i brak timera mają tę samą rangę – wybieramy na zmianę (najdawniej sprawdzany)
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
