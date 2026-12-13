@@ -225,6 +225,9 @@ try {
   const BASE_SPLITS = {
     // Niecka Xiuh Atl: dolne wyjścia do Oztotl p.1 s.1 / Suchej Doliny oraz p.1 s.2 / Płaskowyżu Arpan
     '1901': { g: [ ['B', g => g.to == 5663 || g.to == 2864], ['C', g => g.to == 5664 || g.to == 2865] ] },
+    // Akademia wojskowa p.1: wyjście na Zachodnią Rubież jest odcięte kolizjami od strony Nithal (ślepy zaułek) – prawdziwa droga: Nithal > Winnica Meflakasti > Zachodnia Rubież
+    '862': { g: [ ['B', g => g.to == 730] ] },
+    '861': { g: [ ['B', g => g.to == 730] ] },
     // Fortyfikacja p.5: z dołu (od p.4) nie da się dojść do wyjścia na Fort Eder
     '252': { g: [ ['B', g => g.to == 244] ] },
     // Stary Kupiecki Trakt: wyjście z Ciemnicy Szubrawców p.1 s.3 ląduje w zamkniętej kieszeni
@@ -1112,7 +1115,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.10', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.11', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1147,7 +1150,11 @@ try {
       let przerwa = null;                                                       // trasa wg stałej bazy i pierwsze przejście, którego brakuje / jest zablokowane w bieżących danych
       try { const q = [cur], pv = { [cur]: null }; while (q.length && !(target in pv)) { const c = q.shift(); ((MAPS_BASE[c] || {}).gw || []).forEach(g => { const t = String(g.to); if (!(t in pv)) { pv[t] = c; q.push(t); } }); }
         if (target in pv) { const path = []; for (let c = target; c !== null; c = pv[c]) path.unshift(c); for (let i = 0; i + 1 < path.length; i++) { const a = path[i], b = path[i + 1], gs = ((db.maps[a] || {}).gw || []).filter(g => String(g.to) === b); if (!gs.length) { przerwa = 'brak przejścia ' + a + ' ' + ((db.maps[a] || {}).name || '?') + ' → ' + b + ' ' + ((db.maps[b] || {}).name || '?'); break; } if (gs.every(g => g.lvl > lvl)) { przerwa = 'za niski poziom na ' + a + ' → ' + b + ' (wymaga ' + Math.min(...gs.map(g => g.lvl)) + ')'; break; } if (gs.every(g => isBad(a, g))) { przerwa = 'przejście zamknięte ' + a + ' → ' + b; break; } } przerwa = przerwa || ('baza ok, długość trasy ' + path.length + ': ' + path.map(x => (db.maps[x] || {}).name || x).join(' > ')); } else przerwa = 'baza nie zna trasy'; } catch (err) { przerwa = 'błąd: ' + err.message; }
-      return JSON.stringify({ przerwa, scalono: { mapy: mergedMaps, przejscia: mergedGates }, mapa: cur + ' ' + (m ? m.name : '?'), znana: !!m, przejsc: m ? m.gw.length : 0, obszarZywy: lg, obszary: per, lvl, cel: target + ' ' + ((db.maps[target] || {}).name || '?'), pos: [e.hero.d.x, e.hero.d.y], zamkniete: Object.keys(badSess).concat(Object.keys(badGw)).length });
+      let granica = [];                                                         // przejścia z osiągalnych map do map, z których da się dojść do celu, a które nie zostały użyte – z powodem
+      try { const r0 = dijkstra(cur, [e.hero.d.x | 0, e.hero.d.y | 0], 0, lvl, lg), reached = new Set(Object.keys(r0.best).map(mapOf)), rg = {}; Object.keys(r0.best).forEach(n => { const a = mapOf(n); (rg[a] = rg[a] || new Set()).add(n.includes('@') ? n.split('@')[1] : null); });
+        const rev = {}; Object.keys(MAPS_BASE).forEach(a => MAPS_BASE[a].gw.forEach(g => { (rev[String(g.to)] = rev[String(g.to)] || new Set()).add(a); })); const U = new Set([target]), q = [target]; while (q.length) { const c = q.shift(); (rev[c] || []).forEach(a => { if (!U.has(a)) { U.add(a); q.push(a); } }); }
+        reached.forEach(a => { const ma = db.maps[a]; if (!ma) return; ma.gw.forEach((g, i) => { const b = String(g.to); if (!U.has(b) || reached.has(b) || granica.length >= 12) return; const gr = hasCg(ma) ? String(ma.cg[i]) : null, why = g.lvl > lvl ? 'wymaga lvl ' + g.lvl : isBad(a, g) ? 'zamknięte (kolizje na żywo)' : (hasCg(ma) && !(rg[a] && rg[a].has(gr))) ? 'przejście w obszarze ' + gr + ', a docieramy tylko do ' + [...(rg[a] || [])].join('/') : !db.maps[b] ? 'mapa docelowa nieznana' : 'inny powód'; granica.push(a + ' ' + ma.name + ' → ' + b + ' ' + ((db.maps[b] || {}).name || '?') + ' @' + g.x + ',' + g.y + ': ' + why); }); }); } catch (err) { granica = ['błąd: ' + err.message]; }
+      return JSON.stringify({ przerwa, granica, scalono: { mapy: mergedMaps, przejscia: mergedGates }, mapa: cur + ' ' + (m ? m.name : '?'), znana: !!m, przejsc: m ? m.gw.length : 0, obszarZywy: lg, obszary: per, lvl, cel: target + ' ' + ((db.maps[target] || {}).name || '?'), pos: [e.hero.d.x, e.hero.d.y], zamkniete: Object.keys(badSess).concat(Object.keys(badGw)).length });
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {

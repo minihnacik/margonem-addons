@@ -5,7 +5,7 @@
     {
       "id": "herohunt",
       "name": "HeroHunt",
-      "version": "4.10",
+      "version": "4.11",
       "file": "mods/herohunt/herohunt.js",
       "standalone": "herohunt.user.js",
       "description": "Trasa po respawnach herosa, marsz klawiszem T"
