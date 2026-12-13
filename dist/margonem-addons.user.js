@@ -2018,7 +2018,7 @@ try {
     Object.keys(S.dom).forEach(id => { if (!Logic.mon(id)) delete S.dom[id]; });                       // śmieci z dawnych wersji (nie-E2)
     Object.keys(d).forEach(id => {
       const pv = S.dom[id], fresh = pv && t - pv.at < 8000;                                              // wnioskujemy o zabiciu tylko z porównania ze świeżym odczytem (nie po relogu / długiej przerwie)
-      if (fresh && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) S.kills[id] = t;   // timer skoczył w górę = ktoś zabił potwora
+      if (fresh && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) { S.kills[id] = t; if (S.skip) delete S.skip[id]; if (S.ign) delete S.ign[id]; if (!(S.job && String(S.job.mon) === String(id) && S.job.stage === 'hunt')) log('Lootlog: ' + (Logic.mon(id) || [])[1] + ' zabity przez kogoś – timer znany (' + fmt(d[id].sec) + ')'); }   // timer skoczył w górę = ktoś zabił potwora
       S.dom[id] = { at: t, sec: d[id].sec, state: d[id].state, players: d[id].players };
     });
     return Object.keys(d).length;
