@@ -48,6 +48,8 @@
   db.heroes = JSON.parse(JSON.stringify(HEROES_BASE));
   db.maps = Object.assign({}, MAPS_BASE, stored.maps || {});
   Object.keys(MAPS_BASE).forEach(k => { const b = MAPS_BASE[k], m = db.maps[k]; if (m && m !== b && b.gw.some(g => g.npc)) b.gw.forEach(g => { if (g.npc && !m.gw.some(q => q.x === g.x && q.y === g.y)) m.gw.push(Object.assign({}, g)); }); });     // wyjścia-NPC z bazy dopisujemy też do map poznanych wcześniej          // zapisujemy tylko mapy poznane w grze (flaga L)
+  let mergedGates = 0, mergedMaps = 0;                                                      // mapa poznana na żywo nie gubi przejść ze stałej bazy (częściowy odczyt/ukryte przejścia zrywały trasy)
+  Object.keys(MAPS_BASE).forEach(k => { const b = MAPS_BASE[k], m = db.maps[k]; if (m && m !== b && Array.isArray(m.gw)) { let add = 0; b.gw.forEach(g => { if (!m.gw.some(q => q.x === g.x && q.y === g.y)) { m.gw.push(Object.assign({}, g)); add++; } }); if (add) { mergedGates += add; mergedMaps++; } } });
   Object.keys(stored.heroes || {}).forEach(n => { const h = stored.heroes[n]; if (!db.heroes[n] && !(h.lvl > 0)) db.heroes[n] = h; });  // spoza bazy tylko z zwojów (lvl 0); wpisy z dawnego skanu NPC (kolosy, tytani) wyrzucone
   // Mapy, w których kolizje dzielą mapę na osobne obszary (nie da się przejść między ich przejściami). Reguła: kolejno pierwsza pasująca grupa, reszta = 'A'.
   const BASE_SPLITS = {
@@ -112,6 +114,7 @@
       list.forEach(d => { if (!d || !/exit/i.test(String(d.icon || '')) || !d.nick || have.has(d.x + ',' + d.y)) return; const to = mapIdByName(d.nick, id); if (to != null) { gw.push({ to, x: d.x, y: d.y, key: 0, lvl: 0, npc: 1 }); have.add(d.x + ',' + d.y); } });
       if (prevM) prevM.gw.forEach(g => { if (g.npc && !have.has(g.x + ',' + g.y)) { gw.push(g); have.add(g.x + ',' + g.y); } });      // NPC mogą się doładować później – nie gub wcześniej poznanych
     } catch (err) {}
+    try { const bm = MAPS_BASE[String(id)]; if (bm && gw.length) { const have2 = new Set(gw.map(g => g.x + ',' + g.y)); bm.gw.forEach(g => { if (!have2.has(g.x + ',' + g.y)) { gw.push(Object.assign({}, g)); have2.add(g.x + ',' + g.y); } }); } } catch (err) {}     // przejścia z bazy, których chwilowo nie widać, zostają
     const size = e.map.size || {};
     const old = db.maps[id];
     let dirty = !old || (gw.length > 0 && JSON.stringify(old.gw) !== JSON.stringify(gw));     // pusta lista = mapa jeszcze się ładuje, nie nadpisuj
@@ -939,7 +942,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.9', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.10', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -971,11 +974,14 @@
       const e = E(), cur = String(e.map.d.id); target = String(target); const m = db.maps[cur], lg = liveGroup(cur), lvl = e.hero.d.lvl;
       const grps = hasCg(m) ? [...new Set(m.cg.map(String))] : [];
       const per = (grps.length ? grps : [null]).map(g => { const r = dijkstra(cur, [e.hero.d.x | 0, e.hero.d.y | 0], 0, lvl, g); const keys = Object.keys(r.best); return { obszar: g, osiagalne: keys.length, cel: !!r.best[target] || keys.some(k => mapOf(k) === target) }; });
-      return JSON.stringify({ mapa: cur + ' ' + (m ? m.name : '?'), znana: !!m, przejsc: m ? m.gw.length : 0, obszarZywy: lg, obszary: per, lvl, cel: target + ' ' + ((db.maps[target] || {}).name || '?'), pos: [e.hero.d.x, e.hero.d.y], zamkniete: Object.keys(badSess).concat(Object.keys(badGw)).length });
+      let przerwa = null;                                                       // trasa wg stałej bazy i pierwsze przejście, którego brakuje / jest zablokowane w bieżących danych
+      try { const q = [cur], pv = { [cur]: null }; while (q.length && !(target in pv)) { const c = q.shift(); ((MAPS_BASE[c] || {}).gw || []).forEach(g => { const t = String(g.to); if (!(t in pv)) { pv[t] = c; q.push(t); } }); }
+        if (target in pv) { const path = []; for (let c = target; c !== null; c = pv[c]) path.unshift(c); for (let i = 0; i + 1 < path.length; i++) { const a = path[i], b = path[i + 1], gs = ((db.maps[a] || {}).gw || []).filter(g => String(g.to) === b); if (!gs.length) { przerwa = 'brak przejścia ' + a + ' ' + ((db.maps[a] || {}).name || '?') + ' → ' + b + ' ' + ((db.maps[b] || {}).name || '?'); break; } if (gs.every(g => g.lvl > lvl)) { przerwa = 'za niski poziom na ' + a + ' → ' + b + ' (wymaga ' + Math.min(...gs.map(g => g.lvl)) + ')'; break; } if (gs.every(g => isBad(a, g))) { przerwa = 'przejście zamknięte ' + a + ' → ' + b; break; } } przerwa = przerwa || ('baza ok, długość trasy ' + path.length + ': ' + path.map(x => (db.maps[x] || {}).name || x).join(' > ')); } else przerwa = 'baza nie zna trasy'; } catch (err) { przerwa = 'błąd: ' + err.message; }
+      return JSON.stringify({ przerwa, scalono: { mapy: mergedMaps, przejscia: mergedGates }, mapa: cur + ' ' + (m ? m.name : '?'), znana: !!m, przejsc: m ? m.gw.length : 0, obszarZywy: lg, obszary: per, lvl, cel: target + ' ' + ((db.maps[target] || {}).name || '?'), pos: [e.hero.d.x, e.hero.d.y], zamkniete: Object.keys(badSess).concat(Object.keys(badGw)).length });
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    navStep, routeInfo, routeDebug,
+    navStep, routeInfo, routeDebug, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
