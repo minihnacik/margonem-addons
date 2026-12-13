@@ -297,13 +297,11 @@
   const imminent = r => r.st.s === 'soon' || (r.st.s === 'down' && r.st.left <= 90);      // okno otwarte lub otworzy się w ciągu 90 s – ten zawsze pierwszy
   // ważność: 0 = okno otwarte (najpierw ten, któremu najmniej zostało do maks. respawnu), 1 = po maks. czasie (zweryfikuj i zapisz) lub otwiera się ≤90 s, 2 = brak timera (pilnujemy), 3 = odliczanie
   const rankOf = r => r.st.s === 'soon' ? 0 : (r.st.s === 'up' || imminent(r)) ? 1 : r.st.s === 'unknown' ? 2 : 3;
-  const RELOG_S = 45;                                                                // orientacyjny koszt przelogowania + dojścia (s): potwór wymagający zmiany postaci „wypada” później o tyle
-  const cost = r => (r.c && String(r.c.id) === me()) ? 0 : RELOG_S;
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
     const rank = rankOf;
-    const key = r => r.st.s === 'unknown' ? ((S.visit || {})[r.m[0]] || 0) : r.st.s === 'soon' ? (r.st.left || 0) - cost(r) : (r.st.left || 0) + cost(r);   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
+    const key = r => r.st.s === 'unknown' ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
     return rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
   }
