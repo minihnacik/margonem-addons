@@ -17,3 +17,8 @@ const tm = L.parseTimers([{npc:{name:'Zorin'},minSpawnTime:'2026-12-13T10:00:00Z
 const tt = L.parseTimerTiles([{ key: 'nyras-timer_63628:zorin', text: '[E2] Zorin 7 00:00:41', players: 0, cls: 'll:text-foreground' }, { key: 'nyras-timer_54526:tepeyollotl', text: '[H] Tepeyollotl -00:09:55', cls: 'll:text-red-400/70' }, { key: 'nyras-timer_278129:morthen', text: '[E2] Morthen 1 · 00:00:05', cls: 'll:text-orange-300 x', players: 1 }, { key: 'nyras-manual_X_nyras_999', text: 'x 00:11:09' }]);
 assert.deepStrictEqual(tt['63628'], { sec: 41, state: 'before', players: 0 }); assert.strictEqual(tt['54526'].state, 'over'); assert.strictEqual(tt['278129'].state, 'window'); assert.strictEqual(Object.keys(tt).length, 3);
 console.log('Elita II: wszystko OK');
+
+const mon272=[0,'x',272];
+assert.deepStrictEqual(L.eligible([{id:1,lvl:271},{id:2,lvl:290}],mon272).map(c=>c.id),[2,1]);   // wyższa postać pierwsza, niższa (+10) też pasuje
+assert.strictEqual(L.eligible([{id:3,lvl:262}],mon272).length,1); assert.strictEqual(L.eligible([{id:3,lvl:261}],mon272).length,0); assert.strictEqual(L.eligible([{id:3,lvl:309}],mon272).length,1); assert.strictEqual(L.eligible([{id:3,lvl:308}],mon272).length,1);
+console.log('Elita II: zakres +10 OK');
