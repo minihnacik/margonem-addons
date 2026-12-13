@@ -1971,7 +1971,7 @@ try {
   function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
   function attack(d) {                                                                // atak NPC – kolejno znane drogi; wynik trafia do logu
     const e = E(), id = d.id; let how = null; console.log('[Elita2] atak na NPC', Object.keys(d).reduce((o, k) => { if (typeof d[k] !== 'object' && typeof d[k] !== 'function') o[k] = d[k]; return o; }, {}));
-    try { if (typeof window._g === 'function') { window._g('fight&a=attack&ff=1&id=-' + id); how = '_g fight attack'; } } catch (err) {}
+    try { if (typeof window._g === 'function') { window._g('fight&a=attack&id=-' + id + '&ff=1'); how = '_g fight attack'; } } catch (err) {}
     return how;
   }
 
