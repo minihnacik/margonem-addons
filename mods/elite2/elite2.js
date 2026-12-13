@@ -409,7 +409,7 @@
   function render() {
     if (!root) return; root.textContent = ''; root.style.font = '12px sans-serif'; root.style.color = '#e8e8ee'; root.style.padding = '6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
-    top.append(el('button', S.auto ? '■ Stop' : '▶ Start', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Okno logu', () => openWin()), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
+    top.append(el('button', S.auto ? '■ Stop (I)' : '▶ Start (I)', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Okno logu', () => openWin()), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
@@ -438,6 +438,11 @@
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); if ((S.v || 0) < 2) { S.v = 2; S.kills = {}; S.skip = {}; S.dom = {}; S.ign = {}; S.job = null; }   /* wyczyść błędne „zabicia” zapisane przez poprzednie wersje */ Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
+    document.addEventListener('keydown', e => {                                                   // skrót I: Start / Stop
+      if (e.key !== 'i' && e.key !== 'I' || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+      const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      S.auto = !S.auto; if (!S.auto) S.job = null; save(); log('skrót I: ' + (S.auto ? 'START' : 'STOP')); try { render(); } catch (err) {}
+    });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); if (S.logOpen !== false) openWin(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.2', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
