@@ -1939,8 +1939,9 @@ try {
   ];
   const SKIP_MS = 30000;                                                            // na tyle pomijamy potwora po nieudanej próbie (brak trasy, brak walki, nie stoi)
   const RECHECK_MS = 180000;                                                        // potwór bez timera, którego nie sprawdzano tak długo, dostaje wysoki priorytet (głodzenie przez potwory z Lootloga)
-  const LEAD_S = 0;                                                                 // potwór z odliczaniem staje się priorytetem, gdy do otwarcia okna zostało tyle sekund
-  const ROT_MS = 45000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
+  const LEAD_UNKNOWN_S = 30;                                                         // gdy któryś potwór nie ma timera: potwór z odliczaniem staje się priorytetem tyle s przed oknem (inaczej – dopiero po otwarciu okna)
+  let LEAD_S = 0;                                                                 // potwór z odliczaniem staje się priorytetem, gdy do otwarcia okna zostało tyle sekund
+  const ROT_MS = 30000;                                                              // tyle stoimy na potworze bez timera, zanim sprawdzimy następnego
   const UP = 10; const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
   const now = () => Date.now();
@@ -2119,6 +2120,7 @@ try {
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
+    LEAD_S = rows.some(r => r.c && r.st.s === 'unknown') ? LEAD_UNKNOWN_S : 0;                  // są potwory bez timera → wyprzedzenie 30 s; wszystkie timery znane → idziemy wg najniższego timera
     const rank = rankOf;
     const key = r => (r.st.s === 'unknown' || r.st.s === 'up') ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
@@ -2174,7 +2176,7 @@ try {
         if (!j.fought && ((j.seen && !d) || ((S.kills[m[0]] || 0) > (j.huntAt || j.t) + 1000))) j.fought = true;          // potwór zniknął po tym, jak był na mapie, albo timer Lootloga się zresetował = zabity
         const noHit = !!(S.sel[m[0]] && S.sel[m[0]].noHit);
         if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 30 s, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
-        if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + 90000; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
+        if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
         if (!d && j.wait && statusOf(m).s === 'unknown' && now() - (j.huntAt || j.t) > ROT_MS) {       // brak timera i brak potwora: rotacyjnie sprawdzaj kolejne postacie/potwory bez timera
           const other = plan().filter(r => r.c && String(r.m[0]) !== String(m[0]) && rankOf(r) <= 2);
