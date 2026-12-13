@@ -2044,6 +2044,11 @@ try {
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
     return rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
   }
+  function summary() {                                                                 // krótki obraz sytuacji: co gotowe, czego brak timera, co odlicza
+    const rows = plan(), f = r => r.m[1] + (r.c ? ' [' + r.c.nick + ']' : ' [brak postaci]');
+    const g = rows.filter(r => r.st.s === 'up' || r.st.s === 'soon').map(r => f(r) + (r.st.left ? ' ' + r.st.left + 's' : ' TERAZ')), u = rows.filter(r => r.st.s === 'unknown').map(f), d = rows.filter(r => r.st.s === 'down').map(r => f(r) + ' ' + fmt(r.st.left));
+    return 'okna: ' + (g.join(', ') || '–') + ' | bez timera: ' + (u.join(', ') || '–') + ' | odliczają: ' + (d.join(', ') || '–');
+  }
   let busy = false, lastStep = 0;
   async function loop() {
     if (busy || !S.auto || !E() || !readMe()) return; busy = true;
@@ -2056,7 +2061,7 @@ try {
         if (!cand) { cand = plan().find(r => r.c && r.st.s === 'unknown') || plan().find(r => r.c && r.st.s === 'down'); wait = !!cand; }   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + 120000; save(); return; }
-        j = S.job = { mon: cand.m[0], char: cand.c.id, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now(), wait }; save(); log((wait ? 'czekam na: ' : 'zadanie: ') + cand.m[1], '→ postać', cand.c.nick);
+        j = S.job = { mon: cand.m[0], char: cand.c.id, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now(), wait }; save(); log((wait ? 'czekam na: ' : 'zadanie: ') + cand.m[1], '→ postać', cand.c.nick + '\n' + summary());
       }
       const m = Logic.mon(j.mon);
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
@@ -2071,7 +2076,7 @@ try {
         const d = npcOnMap(m);
         if (E().battle && E().battle.show) { j.fought = true; j.wait = false; return; }
         if (!j.fought && d && !j.wait && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 300000; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 5 min, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
-        if (j.fought) { S.kills[m[0]] = now(); S.job = null; save(); log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
+        if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + 90000; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && j.wait) { if (now() - lastStep > 5000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ') – brak timera / odliczanie'); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + 180000; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 3 min, wybieram następnego'); }
