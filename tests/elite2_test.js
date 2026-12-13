@@ -2,8 +2,14 @@ const L = require('../mods/elite2/elite2.js'); const assert = require('assert');
 assert.strictEqual(L.MON.length, 108);
 assert(Math.abs(L.respawnSec(100, 3) - 284.3) < 0.1);
 assert(Math.abs(L.respawnSec(300, 1) - L.respawnSec(200, 1)) < 1e-9);              // lvl > 200 liczone jak 200
-const m = L.mon(63628), cs = [{ id: 1, nick: 'a', lvl: 250 }, { id: 2, nick: 'b', lvl: 320 }, { id: 3, nick: 'c', lvl: 330 }];
-assert.strictEqual(L.pick(cs, m, 13, 'lowest').id, 2); assert.strictEqual(L.pick(cs, m, 13, 'highest').id, 3); assert.strictEqual(L.pick(cs, m, 40, 'lowest'), null);
+const m = L.mon(63628), cs = [{ id: 1, nick: 'a', lvl: 250 }, { id: 2, nick: 'b', lvl: 300 }, { id: 3, nick: 'c', lvl: 330 }];
+assert.deepStrictEqual(L.eligible(cs, m, 36).map(c => c.id), [2, 3]);                    // 250 < 300 odpada, 330 − 300 = 30 ≤ 36
+assert.strictEqual(L.pick(cs, m, 36).id, 2); assert.strictEqual(L.pick(cs, m, 36, 3).id, 3); assert.strictEqual(L.pick(cs, m, 36, 1).id, 2);   // wskazana, ale niepasująca → auto
+const ch = [{ id: 7, lvl: 167 }, { id: 8, lvl: 190 }], e = L.mon(278190);                  // Leśne Widmo lvl 92 – brak (167−92 = 75 > 36)
+assert.strictEqual(L.pick(ch, e, 36), null); const e2 = L.mon(15835);                      // Centaur Zyfryd 99 – też poza zakresem
+assert.strictEqual(L.pick(ch, L.mon(342484), 36).id, 8);                                    // Ogr Stalowy Pazur 183: tylko 190 (167 < 183)
+const ov = L.MON.find(x => x[2] === 160);                                                   // elita 160: pasuje i 167, i 190 → wybór ręczny
+assert.deepStrictEqual(L.eligible(ch, ov, 36).map(c => c.id), [7, 8]); assert.strictEqual(L.pick(ch, ov, 36, 8).id, 8);
 const t = 1e12; assert.strictEqual(L.status(null, 100, 3, t).s, 'unknown'); assert.strictEqual(L.status(t - 100e3, 100, 3, t).s, 'down');
 assert.strictEqual(L.status(t - 270e3, 100, 3, t).s, 'soon'); assert.strictEqual(L.status(t - 400e3, 100, 3, t).s, 'up');
 const lg = L.parseLoot([{ mob: 'Zorin', nick: 'x', time: t / 1000 }, { mob: 'Inny', time: 1 }], m); assert.strictEqual(lg.length, 1);

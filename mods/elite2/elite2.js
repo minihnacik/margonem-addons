@@ -116,7 +116,7 @@
     [63629,"Furion",300,2356,31,21,"Sala Mroźnych Strzał"],
     [63628,"Zorin",300,2354,20,42,"Sala Mroźnych Szeptów"]
   ];
-  const DIFF0 = 36;                                                                  // domyślna przewaga levelowa na Nyras
+  const DIFF0 = 36;                                                                  // zakres poziomów w dół od poziomu postaci (Nyras)
   const E = () => (typeof window !== 'undefined' ? window.Engine : undefined);
   const now = () => Date.now();
 
@@ -126,8 +126,10 @@
     mon: id => MON.find(m => m[0] === +id) || null,
     respawnSec(lvl, mult) { const l = Math.min(200, lvl); return (40 + 10.85 * l - 0.02721 * l * l) / (mult || 1); },        // wartość oczekiwana (s)
     respawnWindow(lvl, mult) { const t = Logic.respawnSec(lvl, mult); return [t * 0.9, t * 1.1]; },
-    eligible(chars, mon, minDiff) { return chars.filter(c => c.lvl >= mon[2] + (minDiff | 0)).sort((a, b) => a.lvl - b.lvl); },  // od najniższej, która wystarcza
-    pick(chars, mon, minDiff, mode) { const l = Logic.eligible(chars, mon, minDiff); if (!l.length) return null; return mode === 'highest' ? l[l.length - 1] : l[0]; },
+    // postać obsługuje elity od swojego poziomu w dół o `win` poziomów (Nyras: 36): lvl − win ≤ lvl potwora ≤ lvl postaci
+    eligible(chars, mon, win) { const w = win == null ? 36 : win; return chars.filter(c => c.lvl >= mon[2] && c.lvl - mon[2] <= w).sort((a, b) => a.lvl - b.lvl); },
+    // wybór: ręcznie wskazana postać (jeśli się nadaje), inaczej najniższa z pasujących
+    pick(chars, mon, win, prefId) { const l = Logic.eligible(chars, mon, win); if (!l.length) return null; return l.find(c => prefId && String(c.id) === String(prefId)) || l[0]; },
     // status potwora: 'up' (powinien stać), 'soon' (w oknie odrodzenia), 'down' (martwy), 'unknown' (brak danych)
     status(lastKill, lvl, mult, t) {
       if (!lastKill) return { s: 'unknown', left: null };
@@ -243,7 +245,7 @@
     return Logic.status(S.kills[m[0]], m[2], S.mult); }
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on).map(id => Logic.mon(id)).filter(Boolean);
-    const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, S.sel[m[0]].diff, S.mode); return { m, st, c }; });
+    const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
     const key = r => r.st.s === 'up' ? 0 : r.st.s === 'unknown' ? 1e9 : r.st.left;         // najpierw potwór z najmniejszym czasem do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                            // przy remisie – bez przelogowania
     return rows.sort((a, b) => key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
@@ -292,11 +294,15 @@
     const tbl = el('div'); root.appendChild(tbl);
     const draw = () => { tbl.textContent = ''; const q = filter.value.toLowerCase();
       MON.filter(m => !q || m[1].toLowerCase().includes(q) || m[6].toLowerCase().includes(q)).forEach(m => {
-        const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, diff: DIFF0 }), st = statusOf(m), pk = Logic.pick(chars(), m, c.diff, S.mode);
+        const c = S.sel[m[0]] || (S.sel[m[0]] = { on: false, char: '' }), st = statusOf(m), pk = Logic.pick(chars(), m, DIFF0, c.char);
+        const el_ = Logic.eligible(chars(), m, DIFF0), chSel = el('select'); chSel.style.cssText = 'width:130px;font-size:11px'; chSel.title = 'Postać do tego potwora (auto = najniższa pasująca)';
+        const o0 = el('option', el_.length ? 'auto: ' + (pk ? pk.nick : '') : 'brak postaci'); o0.value = ''; chSel.appendChild(o0);
+        el_.forEach(ch => { const o = el('option', ch.nick + ' (' + ch.lvl + ')'); o.value = ch.id; if (String(c.char) === String(ch.id)) o.selected = true; chSel.appendChild(o); });
+        chSel.disabled = !el_.length; chSel.onchange = () => { c.char = chSel.value; save(); draw(); };
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; save(); };
         const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
-        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), el('span', pk ? pk.nick : 'brak postaci', null, 'width:90px;color:' + (pk ? '#bde' : '#c88')), el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
+        row.append(cb, el('span', m[1] + ' (' + m[2] + ')', null, 'flex:1'), el('span', m[6], null, 'flex:1.3;color:#99a;font-size:11px'), chSel, el('span', stt[0], null, 'width:90px;color:' + stt[1]), el('button', 'zabity teraz', () => { S.kills[m[0]] = now(); save(); draw(); }));
         tbl.appendChild(row); }); };
     filter.oninput = draw; draw();
     logEl = el('pre', '', null, 'margin:6px 0 0;white-space:pre-wrap;color:#9c9;font-size:11px'); root.appendChild(logEl);
