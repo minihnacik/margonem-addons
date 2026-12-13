@@ -126,8 +126,9 @@
     mon: id => MON.find(m => m[0] === +id) || null,
     respawnSec(lvl, mult) { const l = Math.min(200, lvl); return (40 + 10.85 * l - 0.02721 * l * l) / (mult || 1); },        // wartość oczekiwana (s)
     respawnWindow(lvl, mult) { const t = Logic.respawnSec(lvl, mult); return [t * 0.9, t * 1.1]; },
-    // postać obsługuje elity od swojego poziomu w dół o `win` poziomów (Nyras: 36): lvl − win ≤ lvl potwora ≤ lvl postaci
-    eligible(chars, mon, win) { const w = win == null ? 36 : win; return chars.filter(c => c.lvl >= mon[2] && c.lvl - mon[2] <= w).sort((a, b) => a.lvl - b.lvl); },
+    // postać obsługuje elity od swojego poziomu w dół o `win` poziomów (Nyras: 36); poziom > 300 liczy się jak 300, a od 300 w górę dostępne są elity od lvl 250
+    range(lvl, win) { const w = win == null ? 36 : win, eff = Math.min(lvl, 300); return [eff >= 300 ? 250 : eff - w, eff]; },
+    eligible(chars, mon, win) { return chars.filter(c => { const r = Logic.range(c.lvl, win); return mon[2] >= r[0] && mon[2] <= r[1]; }).sort((a, b) => a.lvl - b.lvl); },
     // wybór: ręcznie wskazana postać (jeśli się nadaje), inaczej najniższa z pasujących
     pick(chars, mon, win, prefId) { const l = Logic.eligible(chars, mon, win); if (!l.length) return null; return l.find(c => prefId && String(c.id) === String(prefId)) || l[0]; },
     // status potwora: 'up' (powinien stać), 'soon' (w oknie odrodzenia), 'down' (martwy), 'unknown' (brak danych)
