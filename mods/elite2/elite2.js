@@ -144,7 +144,7 @@
       const k = /-timer_(\d+):(.*)$/.exec(tile.key || ''); if (!k || +k[1] !== +mon[0]) return false; const n = Logic.norm(mon[1]);
       return Logic.norm(k[2]) === n || Logic.norm(tile.text).includes(n); },
     parseTimerTiles(tiles) {                                                      // tiles: [{key, text, players, cls}]; kolor: biały = przed oknem, pomarańczowy = okno otwarte, czerwony/ujemny = po oknie
-      const out = {}; (tiles || []).forEach(t => { const k = /-timer_(\d+):/.exec(t.key || ''), tm = /(-?)(\d+):(\d\d):(\d\d)\s*$/.exec(t.text || ''); if (!k || !tm) return;
+      const out = {}; (tiles || []).forEach(t => { const k = /-timer_(\d+):/.exec(t.key || ''), tm = /(-?)(\d\d):(\d\d):(\d\d)\s*$/.exec(t.text || ''); if (!k || !tm) return;
         const sec = (+tm[2] * 3600 + +tm[3] * 60 + +tm[4]) * (tm[1] ? -1 : 1), c = t.cls || '', state = (tm[1] || /text-red/.test(c)) ? 'over' : /text-orange/.test(c) ? 'window' : 'before';
         out[k[1]] = { sec, state, players: t.players | 0 }; }); return out; },
     // timery Lootloga: GET api.lootlog.pl/guilds/:guildId/timers?world=nyras -> [{world, npc:{name,lvl,type}, minSpawnTime, maxSpawnTime}]
@@ -191,8 +191,15 @@
   function readTimerTiles() {                                                         // odczyt okna „Timery” Lootloga z DOM gry (świat w kluczu, np. nyras-timer_63628:zorin)
     const tiles = [...document.querySelectorAll('[data-shared-context-menu-key*="-timer_"]')].map(n => { const pl = n.querySelector('[aria-label*="gracz"]');
       const sp = n.querySelector('span[id]'); return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0, cls: sp ? String(sp.className) : '' }; });
-    const d = Logic.parseTimerTiles(tiles.filter(tl => { const id = (/-timer_(\d+):/.exec(tl.key || '') || [])[1], mo = id && Logic.mon(id); return !!mo && Logic.tileMatches(tl, mo); })), t = now();   // tylko kafelki istniejące i o zgodnej nazwie – brak kafelka = polegamy na pamięci S.dom = S.dom || {}; S.kills = S.kills || {};
-    Object.keys(d).forEach(id => { const pv = S.dom[id]; if (pv && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) S.kills[id] = t; });          // timer skoczył w górę = ktoś zabił potwora (zapisujemy czas zabicia) Object.keys(d).forEach(id => { S.dom[id] = { at: t, sec: d[id].sec, state: d[id].state, players: d[id].players }; }); return Object.keys(d).length;
+    const d = Logic.parseTimerTiles(tiles.filter(tl => { const id = (/-timer_(\d+):/.exec(tl.key || '') || [])[1], mo = id && Logic.mon(id); return !!mo && Logic.tileMatches(tl, mo); })), t = now();   // tylko kafelki istniejące i o zgodnej nazwie – brak kafelka = polegamy na pamięci
+    S.dom = S.dom || {}; S.kills = S.kills || {};
+    Object.keys(S.dom).forEach(id => { if (!Logic.mon(id)) delete S.dom[id]; });                       // śmieci z dawnych wersji (nie-E2)
+    Object.keys(d).forEach(id => {
+      const pv = S.dom[id], fresh = pv && t - pv.at < 8000;                                              // wnioskujemy o zabiciu tylko z porównania ze świeżym odczytem (nie po relogu / długiej przerwie)
+      if (fresh && ((pv.state !== 'before' && d[id].state === 'before') || (pv.state === 'before' && d[id].state === 'before' && d[id].sec > pv.sec - Math.round((t - pv.at) / 1000) + 45))) S.kills[id] = t;   // timer skoczył w górę = ktoś zabił potwora
+      S.dom[id] = { at: t, sec: d[id].sec, state: d[id].state, players: d[id].players };
+    });
+    return Object.keys(d).length;
   }
   // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity
   const someoneFighting = async mon => { const dm = S.dom && S.dom[mon[0]]; return !!(dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])); };   // ktoś z Lootlogiem stoi na mapie potwora
@@ -380,7 +387,7 @@
   function openWin() {
     if (winLog) { winLog.n.style.display = 'block'; winLog.refresh(); return; }
     const n = el('div', null, null, 'position:fixed;right:12px;bottom:12px;width:640px;height:420px;min-width:320px;min-height:200px;z-index:2147483000;background:#14141bf2;color:#e8e8ee;border:1px solid #556;border-radius:6px;font:11px/1.35 monospace;display:flex;flex-direction:column;resize:both;overflow:hidden');
-    const bar = el('div', 'Elita II – stan i log', null, 'cursor:move;background:#2a2a3a;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;user-select:none');
+    const bar = el('div', 'Elita II 0.2 – stan i log', null, 'cursor:move;background:#2a2a3a;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;user-select:none');
     bar.appendChild(el('span', '✕', () => { n.style.display = 'none'; S.logOpen = false; save(); }, 'cursor:pointer;padding:0 4px'));
     const st = el('div', null, null, 'padding:4px 6px;border-bottom:1px solid #445;overflow:auto;flex:0 0 40%;white-space:pre-wrap'), lg = el('div', null, null, 'padding:4px 6px;overflow:auto;flex:1;white-space:pre-wrap;color:#9c9');
     n.append(bar, st, lg); document.body.appendChild(n);
@@ -427,9 +434,9 @@
   const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { openWin, diag, logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
-    api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
+    api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); if ((S.v || 0) < 2) { S.v = 2; S.kills = {}; S.skip = {}; S.dom = {}; S.ign = {}; S.job = null; }   /* wyczyść błędne „zabicia” zapisane przez poprzednie wersje */ Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); if (S.logOpen !== false) openWin(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.1', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.2', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();

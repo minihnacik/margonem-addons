@@ -20,7 +20,7 @@
     {
       "id": "elite2",
       "name": "Elita II",
-      "version": "0.1",
+      "version": "0.2",
       "file": "mods/elite2/elite2.js",
       "description": "Polowanie na potwory elita II: konfiguracja, wybór postaci wg przewagi lvl, podróż, respawn"
     }

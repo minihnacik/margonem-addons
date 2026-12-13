@@ -26,3 +26,7 @@ console.log('Elita II: zakres +10 OK');
 assert.ok(L.tileMatches({key:'nyras-timer_63628:zorin',text:'[E2] Zorin 7 00:00:41'},L.mon(63628))); assert.ok(!L.tileMatches({key:'nyras-timer_63628:inny',text:'[E2] Inny 00:00:41'},L.mon(63628))); assert.ok(!L.tileMatches({key:'nyras-timer_1:zorin',text:'Zorin'},L.mon(63628)));
 const w=L.mon(333058); assert.ok(L.tileMatches({key:'nyras-timer_333058:mistrz-worundriel',text:'[E2] Mistrz Worundriel 00:01:00'},w));
 console.log('Elita II: dopasowanie kafelków OK');
+
+const pt=L.parseTimerTiles([{key:'nyras-timer_227417:lusgrathera',text:'[E2] Lusgrathera Królowa Pramatka 100:01:47',cls:'ll:text-foreground'},{key:'nyras-timer_342484:ogr',text:'[E2] Ogr Stalowy Pazur 1·00:03:48',cls:''},{key:'nyras-timer_1:x',text:'[H] X -00:09:55',cls:''},{key:'nyras-timer_2:y',text:'[T] Y 07:52:13',cls:''}]);
+assert.strictEqual(pt['227417'].sec,107); assert.strictEqual(pt['342484'].sec,228); assert.strictEqual(pt['1'].sec,-595); assert.strictEqual(pt['2'].sec,28333);
+console.log('Elita II: parsowanie czasu z licznikiem graczy OK');
