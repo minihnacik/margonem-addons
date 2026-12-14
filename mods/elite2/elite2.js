@@ -176,6 +176,16 @@
   }
   const me = () => { const e = E(); return e && e.hero && e.hero.d ? String(e.hero.d.id) : null; };
   const chars = () => Object.values(S.chars);
+  const availChars = () => chars().filter(c => !((S.dead || {})[c.id] > now()));                      // postacie, które nie czekają na respawn po śmierci
+  const parseDur = tx => { const m = /(?:(\d+)\s*h)?\s*(?:(\d+)\s*min)?\s*(?:(\d+)\s*s)?/i.exec(String(tx || '').trim()); return m && (m[1] || m[2] || m[3]) ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : null; };
+  function readDeath() {                                                                              // martwa postać: czas respawnu z .dazed-time (np. „1min 47s”) – ta postać jest niedostępna do jego końca
+    const id = me(); if (!id) return; S.dead = S.dead || {};
+    if (E().dead === true) {
+      const dz = document.querySelector('.dazed-time'), sec = dz && dz.offsetParent !== null ? parseDur(dz.textContent) : null;
+      S.dead[id] = now() + (sec != null ? sec + 2 : 60) * 1000;
+      if (S.job && String(S.job.char) === String(id)) { S.job = null; save(); }
+    } else if (S.dead[id] > now()) delete S.dead[id];
+  }
 
   // wszystkie postacie konta ze świata Nyras: Engine.characterList.list [{id,nick,world,lvl,prof,icon}]
   const WORLD = 'nyras', onWorld = () => typeof location !== 'undefined' && location.hostname.split('.')[0] === WORLD;      // moduł działa tylko na świecie Nyras
@@ -298,7 +308,7 @@
   const rankOf = r => r.st.s === 'soon' ? 0 : (imminent(r) || (r.st.s === 'unknown' && now() - ((S.visit || {})[r.m[0]] || 0) > RECHECK_MS)) ? 1 : (r.st.s === 'up' || r.st.s === 'unknown') ? 2 : 3;     // po maks. czasie i brak timera mają tę samą rangę – wybieramy na zmianę (najdawniej sprawdzany)
   function plan() {                                                                    // co teraz robić: lista kandydatów (włączone potwory posortowane wg gotowości)
     const act = Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now())).map(id => Logic.mon(id)).filter(Boolean);
-    const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(chars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
+    const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(availChars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
     LEAD_S = rows.some(r => r.c && r.st.s === 'unknown') ? LEAD_UNKNOWN_S : 0;                  // są potwory bez timera → wyprzedzenie 30 s; wszystkie timery znane → idziemy wg najniższego timera
     const rank = rankOf;
     const key = r => (r.st.s === 'unknown' || r.st.s === 'up') ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
@@ -315,12 +325,12 @@
   let busy = false, lastStep = 0;
   async function loop() {
     if (busy || !S.auto || !E() || !readMe()) return;
-    if (E().dead === true) return;                                                                    // postać martwa: czekamy na jej respawn, nic nie robimy
+    readDeath();
     busy = true;
     try {
       let j = S.job;
       if (!inBattle()) {                                                                                 // elita II stoi na mapie, na której właśnie jesteśmy (np. po relogu) – bij ją od razu, zamiast ruszać dalej
-        const mc = chars().filter(c => String(c.id) === me());
+        const mc = availChars().filter(c => String(c.id) === me());
         const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && Logic.eligible(mc, m, DIFF0).length && npcOnMap(m));
         if (here) { log('na mapie stoi ' + here[1] + ' – biję od razu'); S.job = j = { mon: here[0], char: me(), stage: 'hunt', t: now(), huntAt: now(), wait: false }; save(); }
       }
