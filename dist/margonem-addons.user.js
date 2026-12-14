@@ -2135,7 +2135,9 @@ try {
   const inBattle = () => { try { const b = E().battle; return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); } catch (err) { return false; } };   // jak w Spell Triggerze
   let busy = false, lastStep = 0;
   async function loop() {
-    if (busy || !S.auto || !E() || !readMe()) return; busy = true;
+    if (busy || !S.auto || !E() || !readMe()) return;
+    if (E().dead === true) return;                                                                    // postać martwa: czekamy na jej respawn, nic nie robimy
+    busy = true;
     try {
       let j = S.job;
       if (!inBattle()) {                                                                                 // elita II stoi na mapie, na której właśnie jesteśmy (np. po relogu) – bij ją od razu, zamiast ruszać dalej
