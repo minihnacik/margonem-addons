@@ -2197,6 +2197,9 @@ try {
           S.visit = S.visit || {}; S.visit[m[0]] = now();
           if (other.length) { log('rotacja: ' + m[1] + ' nie widać – sprawdzam następnego (' + other[0].m[1] + ')'); S.job = null; save(); lastStep = 0; return; }
           j.huntAt = now(); }
+        if (!d && !j.wait && statusOf(m).s === 'soon') {                                                  // okno respawnu otwarte, potwora jeszcze nie ma – stoimy przy jego miejscu aż się pojawi (albo minie maks. czas)
+          if (!noHit && now() - lastStep > 3000) { lastStep = now(); const e = E().hero.d; if (Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) > 2) walkTo(m[4], m[5]); }
+          return; }
         if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
         if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
           if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 30 s, wybieram następnego'); }
