@@ -135,7 +135,7 @@
     range(lvl, win) { const w = win == null ? 36 : win, eff = Math.min(lvl, 300); return [eff >= 300 ? 250 : eff - w, eff >= 300 ? 300 : eff + UP]; },
     eligible(chars, mon, win) { return chars.filter(c => { const r = Logic.range(c.lvl, win); return mon[2] >= r[0] && mon[2] <= r[1]; }).sort((a, b) => { const ba = a.lvl < mon[2] ? 1 : 0, bb = b.lvl < mon[2] ? 1 : 0; return ba - bb || a.lvl - b.lvl; }); },
     // wybór: ręcznie wskazana postać (jeśli się nadaje), inaczej najniższa z pasujących
-    pick(chars, mon, win, prefId) { const l = Logic.eligible(chars, mon, win); if (!l.length) return null; return l.find(c => prefId && String(c.id) === String(prefId)) || l[0]; },
+    pick(chars, mon, win, prefId) { const l = Logic.eligible(chars, mon, win); if (!l.length) return null; if (prefId) return l.find(c => String(c.id) === String(prefId)) || null; return l[0]; },     // postać przypisana ręcznie – tylko ona (gdy niedostępna, np. martwa, potwór czeka)
     // status potwora: 'up' (powinien stać), 'soon' (w oknie odrodzenia), 'down' (martwy), 'unknown' (brak danych)
     status(lastKill, lvl, mult, t) {
       if (!lastKill) return { s: 'unknown', left: null };
@@ -331,7 +331,7 @@
       let j = S.job;
       if (!inBattle()) {                                                                                 // elita II stoi na mapie, na której właśnie jesteśmy (np. po relogu) – bij ją od razu, zamiast ruszać dalej
         const mc = availChars().filter(c => String(c.id) === me());
-        const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && Logic.eligible(mc, m, DIFF0).length && npcOnMap(m));
+        const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && (!S.sel[m[0]].char || String(S.sel[m[0]].char) === me()) && Logic.eligible(mc, m, DIFF0).length && npcOnMap(m));
         if (here) { log('na mapie stoi ' + here[1] + ' – biję od razu'); S.job = j = { mon: here[0], char: me(), stage: 'hunt', t: now(), huntAt: now(), wait: false }; save(); }
       }
       const open = () => plan().find(r => r.c && rankOf(r) <= 1);                // potwór z oknem respawnu

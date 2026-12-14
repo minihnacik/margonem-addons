@@ -4,7 +4,7 @@ assert(Math.abs(L.respawnSec(100, 3) - 284.3) < 0.1);
 assert(Math.abs(L.respawnSec(300, 1) - L.respawnSec(200, 1)) < 1e-9);              // lvl > 200 liczone jak 200
 const m = L.mon(63628), cs = [{ id: 1, nick: 'a', lvl: 250 }, { id: 2, nick: 'b', lvl: 300 }, { id: 3, nick: 'c', lvl: 402 }];
 assert.deepStrictEqual(L.eligible(cs, m, 36).map(c => c.id), [2, 3]);                    // 250 < 300 odpada; 402 liczy się jak 300
-assert.strictEqual(L.pick(cs, m, 36).id, 2); assert.strictEqual(L.pick(cs, m, 36, 3).id, 3); assert.strictEqual(L.pick(cs, m, 36, 1).id, 2);   // wskazana, ale niepasująca → auto
+assert.strictEqual(L.pick(cs, m, 36).id, 2); assert.strictEqual(L.pick(cs, m, 36, 3).id, 3); assert.strictEqual(L.pick(cs, m, 36, 1), null);   // wskazana, ale niepasująca/niedostępna → nikt inny
 const ch = [{ id: 7, lvl: 167 }, { id: 8, lvl: 190 }], e = L.mon(278190);                  // Leśne Widmo lvl 92 – brak (167−92 = 75 > 36)
 assert.strictEqual(L.pick(ch, e, 36), null); const e2 = L.mon(15835);                      // Centaur Zyfryd 99 – też poza zakresem
 assert.strictEqual(L.pick(ch, L.mon(342484), 36).id, 8);                                    // Ogr Stalowy Pazur 183: tylko 190 (167 < 183)
