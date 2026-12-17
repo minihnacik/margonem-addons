@@ -318,7 +318,7 @@ try {
       const [map, x, y, ...nm] = t.split(',');
       const at = s.timelimit ? +s.timelimit.split(',')[1] : 0;   // czas, od którego znów działa
       const k = map + ',' + x + ',' + y;
-      if (!tps[k] || at < tps[k].at) tps[k] = { map: +map, x: +x, y: +y, name: nm.join(','), item: it.name, at };
+      if (!tps[k] || at < tps[k].at) tps[k] = { map: +map, x: +x, y: +y, name: nm.join(','), item: it.name, at, id };
     }
     return Object.values(tps).map(t => Object.assign(t, { wait: Math.max(0, t.at - now) }));
   }
@@ -1116,7 +1116,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.12', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.13', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1133,6 +1133,19 @@ try {
       const nd = exitNpcAt(bg.x, bg.y); if (nd && cheb(hp, [bg.x, bg.y]) <= 1) { talkNpc(nd); return 'rozmowa z NPC wyjścia → ' + hop; }
       moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
+  }
+  function costTo(fromMap, fromPos, targets) {          // szacowany czas (s) dojścia z mapy/pozycji do dowolnej z map-celów; Infinity, gdy brak trasy
+    try {
+      fromMap = String(fromMap); const tg = new Set([].concat(targets).map(String)); if (tg.has(fromMap)) return 0;
+      if (!db.maps[fromMap]) return Infinity;
+      const e = E(), cur = String(e.map.d.id), grp = fromMap === cur ? liveGroup(cur) : null;
+      const r = dijkstra(fromMap, fromPos, 0, e.hero.d.lvl, grp); let best = Infinity;
+      Object.keys(r.best).forEach(k => { if (tg.has(mapOf(k)) && r.best[k].t < best) best = r.best[k].t; });
+      return best;
+    } catch (err) { return Infinity; }
+  }
+  function useTp(id) {                                     // użyj teleportu z torby (przedmiot o danym id)
+    try { window._g('moveitem&id=' + id + '&st=1'); return true; } catch (err) { return false; }
   }
   function routeInfo(target) {                       // bez ruchu: czy z bieżącego miejsca jest trasa do mapy (diagnostyka / Elita II)
     try {
@@ -1159,7 +1172,7 @@ try {
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    navStep, routeInfo, routeDebug, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    navStep, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
@@ -2039,6 +2052,24 @@ try {
   const mapIdsFor = m => { const ids = []; try { const mp = window.HHX.db().maps; Object.keys(mp).forEach(k => { if (mp[k].name === m[6]) ids.push(String(k)); }); } catch (err) {} if (!ids.length) ids.push(String(m[3])); return ids; };     // ta sama nazwa może mieć kilka id map
   const onMonMap = m => { try { const d = E().map.d; return d.name === m[6] || mapIdsFor(m).includes(String(d.id)); } catch (err) { return false; } };
   function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
+  // teleport z torby, jeśli z jego miejsca docelowego jest bliżej do mapy potwora niż pieszo z obecnego miejsca
+  const TP_MARGIN_S = 12, TP_USE_S = 4;
+  function tryTeleport(ids) {
+    try {
+      const h = window.HHX; if (!h || !h.tps || !h.costTo) return false;
+      S.tpBad = S.tpBad || {}; const t0 = now();
+      if (S.tpTry) {                                                                                     // sprawdź, czy poprzednie użycie zadziałało (mapa się zmieniła)
+        if (String(E().map.d.id) !== String(S.tpTry.map)) { S.tpTry = null; return false; }
+        if (t0 - S.tpTry.t < 6000) return true;                                                          // czekamy na przeniesienie
+        S.tpBad[S.tpTry.id] = t0 + 120000; S.tpTry = null;                                               // nie zadziałał – chwilowo go nie używamy
+      }
+      const cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
+      const walk = h.costTo(cur, pos, ids); const tps = h.tps().filter(t => t.wait <= 0 && !(S.tpBad[t.id] > t0));
+      let best = null, bc = Infinity; tps.forEach(t => { const c = TP_USE_S + h.costTo(t.map, [t.x, t.y], ids); if (c < bc) { bc = c; best = t; } });
+      if (best && bc + TP_MARGIN_S < walk) { S.tpTry = { id: best.id, map: cur, t: t0 }; h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
+    } catch (err) {}
+    return false;
+  }
   function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
     const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
@@ -2177,7 +2208,7 @@ try {
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
       if (j.stage === 'travel') {
         if (onMonMap(m) || npcOnMap(m)) { j.stage = 'hunt'; j.huntAt = now(); save(); }
-        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
+        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); if (tryTeleport(ids)) return; for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
           let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
           const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
           if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(); return; } } else j.noRoute = 0;
@@ -2252,7 +2283,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.2', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.3', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 

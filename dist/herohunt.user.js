@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.12
+// @version      4.13
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -161,7 +161,7 @@
       const [map, x, y, ...nm] = t.split(',');
       const at = s.timelimit ? +s.timelimit.split(',')[1] : 0;   // czas, od którego znów działa
       const k = map + ',' + x + ',' + y;
-      if (!tps[k] || at < tps[k].at) tps[k] = { map: +map, x: +x, y: +y, name: nm.join(','), item: it.name, at };
+      if (!tps[k] || at < tps[k].at) tps[k] = { map: +map, x: +x, y: +y, name: nm.join(','), item: it.name, at, id };
     }
     return Object.values(tps).map(t => Object.assign(t, { wait: Math.max(0, t.at - now) }));
   }
@@ -959,7 +959,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.12', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.13', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -976,6 +976,19 @@
       const nd = exitNpcAt(bg.x, bg.y); if (nd && cheb(hp, [bg.x, bg.y]) <= 1) { talkNpc(nd); return 'rozmowa z NPC wyjścia → ' + hop; }
       moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
+  }
+  function costTo(fromMap, fromPos, targets) {          // szacowany czas (s) dojścia z mapy/pozycji do dowolnej z map-celów; Infinity, gdy brak trasy
+    try {
+      fromMap = String(fromMap); const tg = new Set([].concat(targets).map(String)); if (tg.has(fromMap)) return 0;
+      if (!db.maps[fromMap]) return Infinity;
+      const e = E(), cur = String(e.map.d.id), grp = fromMap === cur ? liveGroup(cur) : null;
+      const r = dijkstra(fromMap, fromPos, 0, e.hero.d.lvl, grp); let best = Infinity;
+      Object.keys(r.best).forEach(k => { if (tg.has(mapOf(k)) && r.best[k].t < best) best = r.best[k].t; });
+      return best;
+    } catch (err) { return Infinity; }
+  }
+  function useTp(id) {                                     // użyj teleportu z torby (przedmiot o danym id)
+    try { window._g('moveitem&id=' + id + '&st=1'); return true; } catch (err) { return false; }
   }
   function routeInfo(target) {                       // bez ruchu: czy z bieżącego miejsca jest trasa do mapy (diagnostyka / Elita II)
     try {
@@ -1002,7 +1015,7 @@
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    navStep, routeInfo, routeDebug, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    navStep, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
