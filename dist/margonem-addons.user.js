@@ -2067,12 +2067,12 @@ try {
         if (t0 - S.tpTry.t < 6000) return true;                                                          // czekamy na przeniesienie
         S.tpBad[S.tpTry.id] = t0 + 120000; S.tpTry = null; if (j) j.tpDone = false;                       // nie zadziałał – chwilowo go nie używamy, można spróbować innego
       }
-      if (j && j.tpDone) return false;
+      S.tpMon = S.tpMon || {}; const mk = j && String(j.mon); if (j && (j.tpDone || (mk && S.tpMon[mk] > t0))) return false;      // raz na zadanie i raz na 10 min na tego samego potwora (zabezpieczenie przed pętlą)
       const cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
       const walk = h.costTo(cur, pos, ids); const tps = h.tps().filter(t => t.wait <= 0 && !(S.tpBad[t.id] > t0));
       let best = null, bc = Infinity; tps.forEach(t => { const c = TP_USE_S + h.costTo(t.map, [t.x, t.y], ids); if (c < bc) { bc = c; best = t; } });
-      if (!isFinite(walk) && ids.some(id => !/^brak trasy|nieznana/.test(h.routeInfo(id)))) return false;   // pieszo trasa istnieje (tylko jej nie wyceniliśmy) – nie teleportuj
-      if (best && bc + TP_MARGIN_S < walk && bc < walk * 0.7) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) j.tpDone = true; save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
+      if (!isFinite(walk)) return false;                                                                  // nie umiemy wycenić drogi pieszo – nie zgadujemy, bez teleportu
+      if (best && bc + TP_MARGIN_S < walk && bc < walk * 0.7) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) { j.tpDone = true; S.tpMon[mk] = t0 + 600000; } save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
     } catch (err) {}
     return false;
   }
