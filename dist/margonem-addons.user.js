@@ -1116,7 +1116,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.13', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.14', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1139,8 +1139,12 @@ try {
       fromMap = String(fromMap); const tg = new Set([].concat(targets).map(String)); if (tg.has(fromMap)) return 0;
       if (!db.maps[fromMap]) return Infinity;
       const e = E(), cur = String(e.map.d.id), grp = fromMap === cur ? liveGroup(cur) : null;
-      const r = dijkstra(fromMap, fromPos, 0, e.hero.d.lvl, grp); let best = Infinity;
-      Object.keys(r.best).forEach(k => { if (tg.has(mapOf(k)) && r.best[k].t < best) best = r.best[k].t; });
+      const sm = db.maps[fromMap], grps = (fromMap === cur && hasCg(sm)) ? [grp, ...[...new Set(sm.cg.map(String))].filter(g => g !== String(grp))] : [grp];   // zły odczyt obszaru nie może dać „brak trasy” (jak w nextHop)
+      let best = Infinity;
+      for (let gi = 0; gi < grps.length && best === Infinity; gi++) {
+        const r = dijkstra(fromMap, fromPos, 0, e.hero.d.lvl, grps[gi]);
+        Object.keys(r.best).forEach(k => { if (tg.has(mapOf(k)) && r.best[k].t < best) best = r.best[k].t; });
+      }
       return best;
     } catch (err) { return Infinity; }
   }
@@ -2067,7 +2071,8 @@ try {
       const cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
       const walk = h.costTo(cur, pos, ids); const tps = h.tps().filter(t => t.wait <= 0 && !(S.tpBad[t.id] > t0));
       let best = null, bc = Infinity; tps.forEach(t => { const c = TP_USE_S + h.costTo(t.map, [t.x, t.y], ids); if (c < bc) { bc = c; best = t; } });
-      if (best && bc + TP_MARGIN_S < walk) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) j.tpDone = true; save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
+      if (!isFinite(walk) && ids.some(id => !/^brak trasy|nieznana/.test(h.routeInfo(id)))) return false;   // pieszo trasa istnieje (tylko jej nie wyceniliśmy) – nie teleportuj
+      if (best && bc + TP_MARGIN_S < walk && bc < walk * 0.7) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) j.tpDone = true; save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
     } catch (err) {}
     return false;
   }

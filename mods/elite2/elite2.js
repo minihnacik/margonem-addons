@@ -233,7 +233,8 @@
       const cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
       const walk = h.costTo(cur, pos, ids); const tps = h.tps().filter(t => t.wait <= 0 && !(S.tpBad[t.id] > t0));
       let best = null, bc = Infinity; tps.forEach(t => { const c = TP_USE_S + h.costTo(t.map, [t.x, t.y], ids); if (c < bc) { bc = c; best = t; } });
-      if (best && bc + TP_MARGIN_S < walk) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) j.tpDone = true; save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
+      if (!isFinite(walk) && ids.some(id => !/^brak trasy|nieznana/.test(h.routeInfo(id)))) return false;   // pieszo trasa istnieje (tylko jej nie wyceniliśmy) – nie teleportuj
+      if (best && bc + TP_MARGIN_S < walk && bc < walk * 0.7) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) j.tpDone = true; save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
     } catch (err) {}
     return false;
   }
