@@ -95,6 +95,8 @@
     [405707,"Calathea Ornata",286,5987,86,55,"Rozlewisko Kai"],
     [240249,"Strelitzia Reginae",286,5989,36,65,"Matecznik Szelestu"],
   ];
+  // dodatkowe lokalizacje tej samej elity (klony na innych mapach / w innych miejscach): id → [mapId, x, y, nazwa mapy] – źródło: margoworld.pl („Podobne NPC”)
+  const LOCS = {"207915":[[1285,30,59,"Osada Mulusów"]],"27681":[[1267,59,19,"Dzikie Pagórki"]],"27494":[[1267,3,33,"Dzikie Pagórki"]],"18990":[[2317,8,4,"Namiot Bandytów"]],"207647":[[725,4,49,"Las Goblinów"],[725,29,22,"Las Goblinów"],[726,61,59,"Morwowe Przejście"]],"264317":[[705,52,54,"Zapomniany Grobowiec p.5"]],"11501":[[4547,50,77,"Wilcza Skarpa"]],"262386":[[156,25,25,"Krasowa Pieczara p.3"]],"211459":[[5398,11,10,"Kopalnia Kapiącego Miodu p.2 - sala 2"],[5399,31,26,"Kopalnia Kapiącego Miodu p.3"]],"260939":[[202,17,38,"Pieczara Szaleńców - sala 4"]],"36976":[[3300,73,4,"Czeluść Ognistej Pożogi"]],"272989":[[6628,57,66,"Zdradzieckie Przejście p.1"]],"271647":[[6620,28,11,"Erem Czarnego Słońca p.4 - sala 1"]],"271648":[[6621,6,26,"Erem Czarnego Słońca p.4 - sala 2"]],"278181":[[6776,58,49,"Ślepe Wyrobisko"]],"278543":[[3764,9,7,"Płacząca Grota - sala Lamentu"]],"280909":[[246,87,52,"Złowrogie Bagna"]],"289564":[[6935,6,38,"Podziemia Zniszczonej Wieży p.2"]],"291608":[[253,26,61,"Smocze Góry"],[298,55,54,"Smocza Jaskinia"]],"298864":[[2869,77,19,"Ciche Rumowiska"]],"297515":[[2870,45,44,"Dolina Suchych Łez"]],"296557":[[1743,53,9,"Wyspa Magradit"]],"320526":[[2873,51,17,"Ruchome Piaski"]],"336892":[[7469,8,16,"Ognista Studnia p.3"]],"335492":[[1105,59,3,"Czarcie Oparzeliska"]],"335001":[[1106,41,85,"Grobowiec Przodków"]],"336198":[[7482,42,8,"Korytarze Milczących Intryg p.2 - sala 2"]],"336702":[[7484,23,9,"Sala Ukrytych Paktów"]],"322199":[[356,55,27,"Osada Czerwonych Orków"]],"227394":[[5869,4,18,"Nawiedzone Kazamaty p.2 s.2"]],"230481":[[5859,3,16,"Nawiedzone Komnaty - zachód"]],"227461":[[5863,21,24,"Komnaty Czarnej Gwardii - zachód"]],"347168":[[7344,44,19,"Kryształowa Grota p.2 - sala 2"]],"346331":[[5984,26,51,"Głusza Świstu"]],"347502":[[344,75,12,"Kwieciste Przejście"]],"347836":[[7682,43,8,"Bór Zagubionych"]],"346920":[[7697,5,13,"Kanały Nithal p.1 - sala 2"]],"243043":[[3733,39,13,"Wzgórza Obłędu"]],"362553":[[1138,49,58,"Arachnitopia p.3"]],"361898":[[7858,27,45,"Porzucone Noiridum p.3 - sala 3"]],"362257":[[7863,10,12,"Zamierzchłe Arterie p.2 - sala 2"]],"369986":[[7839,36,18,"Jaszczurze Korytarze p.2 - sala 1"]],"386913":[[8168,33,18,"Garb Połamanych Konarów"]],"383254":[[8174,51,39,"Gaj Księżycowego Blasku"]],"221355":[[5667,50,13,"Oztotl Tzacua p.3 - sala 1"]],"382606":[[5707,10,13,"Topan p.12"]],"385801":[[4056,16,16,"Potępione Zamczysko - sala ofiarna"]],"405688":[[8541,17,85,"Krater Uwięzienia"]],"405687":[[8542,7,53,"Rumowisko Szarych Głazów"]],"401489":[[8548,42,37,"Szepczące Wyrwy p.1 - sala 2"]],"265011":[[3335,25,27,"Jaskinia Smoczej Paszczy p.2"]],"405707":[[5988,3,56,"Gvar Hamryd"]]};
   const SKIP_MS = 30000;                                                            // na tyle pomijamy potwora po nieudanej próbie (brak trasy, brak walki, nie stoi)
   const RECHECK_MS = 180000;                                                        // potwór bez timera, którego nie sprawdzano tak długo, dostaje wysoki priorytet (głodzenie przez potwory z Lootloga)
   const LEAD_UNKNOWN_S = 30;                                                         // gdy któryś potwór nie ma timera: potwór z odliczaniem staje się priorytetem tyle s przed oknem (inaczej – dopiero po otwarciu okna)
@@ -106,7 +108,7 @@
 
   // =============== LOGIKA (czysta, testowalna) ===============
   const Logic = {
-    MON,
+    MON, LOCS,
     mon: id => MON.find(m => m[0] === +id) || null,
     respawnSec(lvl, mult) { const l = Math.min(200, lvl); return (40 + 10.85 * l - 0.02721 * l * l) / (mult || 1); },        // wartość oczekiwana (s)
     respawnWindow(lvl, mult) { const t = Logic.respawnSec(lvl, mult); return [t * 0.9, t * 1.1]; },
@@ -193,6 +195,23 @@
   }
   // ktoś już bije: wpis nowszy niż 90 s – uznajemy, że walka trwa / potwór właśnie zabity
   const someoneFighting = async mon => { const dm = S.dom && S.dom[mon[0]]; return !!(dm && now() - dm.at < 15000 && dm.players > 0 && String(E().map.d.id) !== String(mon[3])); };   // ktoś z Lootlogiem stoi na mapie potwora
+
+  // =============== LOKALIZACJE (elita może stać w kilku miejscach) ===============
+  const locsOf = m => { const a = [[m[3], m[4], m[5], m[6]]]; (LOCS[m[0]] || []).forEach(l => { if (!a.some(b => b[0] === l[0] && b[1] === l[1] && b[2] === l[2])) a.push(l); }); return a; };
+  const curMon = id => { const m = Logic.mon(id); if (!m) return m; const L = locsOf(m), l = L[((S.loc || {})[m[0]] || 0) % L.length]; return [m[0], m[1], m[2], l[0], l[1], l[2], l[3]]; };   // potwór z bieżąco sprawdzaną lokalizacją
+  const locHere = m => { try { const d = E().map.d; return locsOf(m).findIndex(l => String(l[0]) === String(d.id) || l[3] === d.name); } catch (err) { return -1; } };
+  function pickLoc(m) {                                                                                  // przy nowym zadaniu: zacznij od najbliższej lokalizacji (wg wyceny HeroHunta)
+    S.loc = S.loc || {}; const L = locsOf(m); if (L.length < 2) { S.loc[m[0]] = 0; return; }
+    let best = S.loc[m[0]] || 0, bc = Infinity;
+    try { const h = window.HHX, cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
+      L.forEach((l, i) => { const here = String(E().map.d.id) === String(l[0]) || E().map.d.name === l[3]; let c = here ? Math.max(Math.abs(l[1] - pos[0]), Math.abs(l[2] - pos[1])) / 5 : (h && h.costTo ? h.costTo(cur, pos, [String(l[0])]) : null); if (typeof c === 'number' && isFinite(c) && c < bc) { bc = c; best = i; } }); } catch (err) {}
+    S.loc[m[0]] = best;
+  }
+  function nextLoc(m, j) {                                                                               // elity nie ma w tym miejscu – sprawdź następną lokalizację (jeśli jakieś zostały)
+    const bm = Logic.mon(m[0]), L = locsOf(bm); j.tried = (j.tried || 0) + 1; if (j.tried >= L.length) return false;
+    S.loc = S.loc || {}; S.loc[m[0]] = ((S.loc[m[0]] || 0) + 1) % L.length; j.stage = 'travel'; j.arriveAt = 0; j.seen = false; j.huntAt = now(); save(); lastStep = 0;
+    log(m[1] + ': nie ma go tutaj – sprawdzam następne miejsce (' + L[S.loc[m[0]]][3] + ')'); return true;
+  }
 
   // =============== RUCH / WALKA ===============
   const npcOnMap = m => { try { const l = Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n); return l.find(d => d.nick === m[1]) || l.find(d => +d.id === +m[0] || +d.tpl === +m[0]) || null; } catch (err) { return null; } };   // po nicku (instancja NPC ma inne id niż szablon)
@@ -334,8 +353,8 @@
       let j = S.job;
       if (!inBattle()) {                                                                                 // elita II stoi na mapie, na której właśnie jesteśmy (np. po relogu) – bij ją od razu, zamiast ruszać dalej
         const mc = availChars().filter(c => String(c.id) === me());
-        const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && (!S.sel[m[0]].char || String(S.sel[m[0]].char) === me()) && Logic.eligible(mc, m, DIFF0).length && npcOnMap(m));
-        if (here) { log('na mapie stoi ' + here[1] + ' – biję od razu'); S.job = j = { mon: here[0], char: me(), stage: 'hunt', t: now(), huntAt: now(), wait: false }; save(); }
+        const here = mc.length && Object.keys(S.sel).filter(id => S.sel[id].on && !((S.skip || {})[id] > now()) && !(j && String(j.mon) === String(id) && j.stage === 'hunt')).map(id => Logic.mon(id)).filter(Boolean).find(m => !(S.sel[m[0]].noHit) && (!S.sel[m[0]].char || String(S.sel[m[0]].char) === me()) && Logic.eligible(mc, m, DIFF0).length && locHere(m) >= 0 && npcOnMap(m));
+        if (here) { log('na mapie stoi ' + here[1] + ' – biję od razu'); S.loc = S.loc || {}; S.loc[here[0]] = locHere(here); S.job = j = { mon: here[0], char: me(), stage: 'hunt', t: now(), huntAt: now(), wait: false }; save(); }
       }
       const open = () => plan().find(r => r.c && rankOf(r) <= 1);                // potwór z oknem respawnu
       const standing = !!(j && j.stage === 'hunt' && Logic.mon(j.mon) && npcOnMap(Logic.mon(j.mon)));        // potwór stoi przed nami – nic nie przerywa dobijania go
@@ -353,9 +372,9 @@
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + SKIP_MS; save(); return; }
         if (cand.st.s === 'unknown' || cand.st.s === 'up') { S.visit = S.visit || {}; S.visit[cand.m[0]] = now(); }
-        j = S.job = { mon: cand.m[0], char: cand.c.id, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now(), wait }; save(); log((wait ? 'czekam na: ' : 'zadanie: ') + cand.m[1], '→ postać', cand.c.nick + '\n' + summary());
+        pickLoc(cand.m); j = S.job = { mon: cand.m[0], char: cand.c.id, tried: 0, stage: String(cand.c.id) === me() ? 'travel' : 'relog', t: now(), wait }; save(); log((wait ? 'czekam na: ' : 'zadanie: ') + cand.m[1], '→ postać', cand.c.nick + '\n' + summary());
       }
-      const m = Logic.mon(j.mon);
+      const m = curMon(j.mon);
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
       if (j.stage === 'travel') {
         if (onMonMap(m) || npcOnMap(m)) { j.stage = 'hunt'; j.huntAt = now(); save(); }
@@ -374,18 +393,18 @@
         if (!j.fought && d && !j.wait && !noHit && now() - (j.huntAt || j.t) > 90000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(m[1] + ': walka nie ruszyła w 90 s – pomijam na 30 s, wybieram następnego'); return; }                                          // trwa walka – nie przeszkadzamy (Spell Trigger / ręcznie)
         if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
-        if (!d && j.wait && statusOf(m).s === 'unknown' && now() - (j.huntAt || j.t) > ROT_MS) {       // brak timera i brak potwora: rotacyjnie sprawdzaj kolejne postacie/potwory bez timera
-          const other = plan().filter(r => r.c && String(r.m[0]) !== String(m[0]) && rankOf(r) <= 2);
-          S.visit = S.visit || {}; S.visit[m[0]] = now();
-          if (other.length) { log('rotacja: ' + m[1] + ' nie widać – sprawdzam następnego (' + other[0].m[1] + ')'); S.job = null; save(); lastStep = 0; return; }
-          j.huntAt = now(); }
-        if (!d && !j.wait && statusOf(m).s === 'soon') {                                                  // okno respawnu otwarte, potwora jeszcze nie ma – stoimy przy jego miejscu aż się pojawi (albo minie maks. czas)
-          if (!noHit && now() - lastStep > 3000) { lastStep = now(); const e = E().hero.d; if (Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) > 2) walkTo(m[4], m[5]); }
+        if (!d) {                                                                                       // elity nie widać: mgła wojny – trzeba podejść pod jej miejsce, dopiero potem wiadomo, czy stoi
+          const e = E().hero.d, atSpot = Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) <= 2, st = statusOf(m).s;
+          if (!noHit && !atSpot) { j.arriveAt = 0; if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
+          if (!j.arriveAt) j.arriveAt = now();
+          const waited = now() - j.arriveAt;
+          if (st === 'down') { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }           // znany timer, okno jeszcze nie otwarte – stoimy na miejscu
+          if (st === 'soon') { if (waited > 8000 && nextLoc(m, j)) return; return; }                          // okno otwarte – czekamy na miejscu (albo sprawdzamy inne miejsce, jeśli są)
+          if (waited > 2500) {                                                                                // dotarliśmy, lista NPC odświeżona, elity brak: inne miejsce albo następny potwór
+            if (nextLoc(m, j)) return;
+            S.visit = S.visit || {}; S.visit[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); lastStep = 0;
+            log(m[1] + ': nie stoi (sprawdzone ' + locsOf(Logic.mon(m[0])).length + ' miejsc) – biorę następnego'); }
           return; }
-        if (!d && j.wait) { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }
-        if (!d) {                                                                                       // potwora nie ma, choć timer mówi „stoi”: zajrzyj na jego pozycję, potem odpuść na 3 min i weź następnego
-          if (now() - (j.huntAt || j.t) > 40000) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(m[1] + ' nie stoi na mapie (timer: ' + (statusOf(m).s) + ') – pomijam na 30 s, wybieram następnego'); }
-          else if (!noHit && now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
         if (noHit) { if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }
         if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
@@ -423,7 +442,7 @@
     filter.oninput = draw; draw();
   }
 
-  const Elita1 = (typeof window !== 'undefined' ? window : {}).Elita1 = { logic: Logic, S, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
+  const Elita1 = (typeof window !== 'undefined' ? window : {}).Elita1 = { logic: Logic, S, LOCS, locsOf, curMon, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); if ((S.v || 0) < 2) { S.v = 2; S.kills = {}; S.skip = {}; S.dom = {}; S.ign = {}; S.job = null; }   /* wyczyść błędne „zabicia” zapisane przez poprzednie wersje */ Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
@@ -434,6 +453,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite1', name: 'Elita', version: '0.1', description: 'Polowanie na elity (ranga elita): wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite1', name: 'Elita', version: '0.2', description: 'Polowanie na elity (ranga elita): wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
