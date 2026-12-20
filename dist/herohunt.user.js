@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.15
+// @version      4.16
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -758,6 +758,16 @@
     return false;
   }
 
+  function nearTarget(x, y, r) {                    // najbliższe (dla postaci) osiągalne pole w promieniu r od (x,y); samo (x,y) jeśli osiągalne; null gdy brak siatki/pola
+    try {
+      const e = E(), W = e.map.size.x, H = e.map.size.y, f = field([e.hero.d.x | 0, e.hero.d.y | 0]); let best = null;
+      for (let yy = Math.max(0, y - r); yy <= Math.min(H - 1, y + r); yy++) for (let xx = Math.max(0, x - r); xx <= Math.min(W - 1, x + r); xx++) {
+        const d = f[yy * W + xx]; if (d < 0) continue;
+        const score = (xx === x && yy === y) ? -1 : Math.hypot(xx - x, yy - y) * 100 + d; if (!best || score < best.s) best = { s: score, p: [xx, yy] };
+      }
+      return best ? best.p : null;
+    } catch (err) { return null; }
+  }
   function edgeTarget(hp, c) {                      // najbliższe osiągalne pole w zasięgu respa (nie trzeba iść na sam resp)
     try {
       const e = E(), W = e.map.size.x, H = e.map.size.y, f = field([hp[0] | 0, hp[1] | 0]), r = RE();
@@ -959,7 +969,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.15', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.16', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1019,7 +1029,7 @@
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    navStep, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    nearTarget, navStep, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
