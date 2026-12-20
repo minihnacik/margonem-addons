@@ -970,7 +970,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.19', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.20', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -990,7 +990,9 @@
     try {
       const e = E(), m = db.maps[mapId];
       if (e && String(e.map.d.id) === mapId && hasCg(m)) {
-        const W = e.map.size.x, H = e.map.size.y, f = field([x, y]), set = new Set();
+        const W = e.map.size.x, H = e.map.size.y, set = new Set(), bl = blockedFn(); let sx = x, sy = y;
+        if (bl(x, y)) { let bd = Infinity; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && !bl(xx, yy)) { const d = Math.max(Math.abs(dx), Math.abs(dy)) * 10 + Math.abs(dx) + Math.abs(dy); if (d < bd) { bd = d; sx = xx; sy = yy; } } } }      // pole potwora bywa zablokowane kolizją – bierzemy najbliższe wolne
+        const f = field([sx, sy]);
         m.gw.forEach((g, i) => { let ok = g.x === x && g.y === y; for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) { const xx = g.x + dx, yy = g.y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && f[yy * W + xx] >= 0) ok = true; } if (ok) set.add(String(m.cg[i])); });
         if (set.size) { const a = [...set].sort(); if (JSON.stringify(db.spotArea[key]) !== JSON.stringify(a)) { db.spotArea[key] = a; save(); } return a; }
       }
