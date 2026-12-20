@@ -347,7 +347,14 @@
     } catch (err) {}
     return false;
   }
-  function walkTo(x, y) { try { E().hero.autoGoTo({ x, y }); return true; } catch (err) { return false; } }
+  const wk = { x: -1, y: -1, px: -1, py: -1, moved: 0, sent: 0 };
+  function walkTo(x, y) {                                                                                // nie wydawaj nowego polecenia, dopóki postać idzie do tego samego celu (ponowne autoGoTo co chwilę przerywa marsz po jednym kroku)
+    try {
+      const h = E().hero, d = h.d, t = now();
+      if (d.x !== wk.px || d.y !== wk.py) { wk.px = d.x; wk.py = d.y; wk.moved = t; }
+      if (wk.x === x && wk.y === y && t - wk.sent < 20000 && t - wk.moved < 1500) return true;           // idzie – nie przeszkadzamy
+      wk.x = x; wk.y = y; wk.sent = t; wk.moved = t; h.autoGoTo({ x, y }); return true;
+    } catch (err) { return false; } }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
     const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
     console.log('[Elita2] atak', cmd, { npc: { id: d.id, nick: d.nick, x: d.x, y: d.y, tpl: d.tpl, wt: d.wt, type: d.type }, hero: { x: hd.x, y: hd.y }, bitwa: !!(e.battle && e.battle.show) });
@@ -563,6 +570,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.0', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.1', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
