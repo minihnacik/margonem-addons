@@ -495,12 +495,13 @@
       if (j.stage === 'relog') { if (me() === String(j.char)) { j.stage = 'travel'; save(); } else { const r = relogTo(j.char); log('przelogowanie:', r); return; } }
       if (j.stage === 'travel') {
         if (onMonMap(m) || npcOnMap(m)) { j.stage = 'hunt'; j.huntAt = now(); save(); }
-        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); if (tryTeleport(ids, j)) return; for (const id of ids) { r = goMap(id); if (!/^brak trasy/.test(r)) break; }
+        else if (now() - lastStep > 1200) { lastStep = now(); let r = ''; const ids = mapIdsFor(m); if (tryTeleport(ids, j)) return; for (const id of ids) { r = (String(id) === String(m[3]) && window.HHX && window.HHX.navStepPos) ? window.HHX.navStepPos(id, m[4], m[5]) : goMap(id); if (!/^brak trasy/.test(r)) break; }
           let known = false; try { known = ids.some(id => window.HHX.db().maps[id]); } catch (err) {}
           const cur = (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })();
           if (/^brak trasy|nieznana/.test(r)) { j.noRoute = (j.noRoute || 0) + 1; if (j.noRoute >= 3) { S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); log(); return; } } else j.noRoute = 0;
           log('podróż do: ' + m[1] + ' (' + m[6] + ', id ' + ids.join('/') + ') z: ' + cur + ' → ' + r + (known ? '' : ' [HeroHunt nie zna tej mapy – wejdź na nią raz ręcznie]')); }
       }
+      if (j.stage === 'hunt' && !onMonMap(m) && !npcOnMap(m)) { j.stage = 'travel'; j.arriveAt = 0; save(); return; }       // wyszliśmy z mapy elity (objazd przez jaskinie) – wracamy do podróży
       if (j.stage === 'hunt') {
         const d = npcOnMap(m); if (d) j.seen = true;
         if (inBattle()) { j.inFight = true; j.lastBattle = now(); if (battleHas(m)) { j.fought = true; j.wait = false; } return; }          // walka z kimś innym (np. przeciwnik na mapie) NIE jest zabiciem elity
@@ -512,7 +513,7 @@
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
         if (!d) {                                                                                       // elity nie widać: mgła wojny – trzeba podejść pod jej miejsce, dopiero potem wiadomo, czy stoi
           const e = E().hero.d, atSpot = Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) <= 2, st = statusOf(m).s;
-          if (!noHit && !atSpot) { j.arriveAt = 0; if (now() - lastStep > 1500) { lastStep = now(); walkTo(m[4], m[5]); } return; }
+          if (!noHit && !atSpot) { j.arriveAt = 0; if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } return; }       // spot w innym obszarze mapy (np. za jaskiniami) – HeroHunt wyznacza drogę przez inne mapy
           if (!j.arriveAt) j.arriveAt = now();
           const waited = now() - j.arriveAt;
           if (st === 'down') { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }           // znany timer, okno jeszcze nie otwarte – stoimy na miejscu
@@ -570,6 +571,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.2', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.3', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();

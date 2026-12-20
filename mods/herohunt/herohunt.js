@@ -961,22 +961,55 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.17', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.18', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
   // ---------- API do konsoli ----------
   // publiczne API nawigacji dla innych modułów (np. Elita II): jeden krok w stronę mapy docelowej; wywołuj co ~1,2 s
+  function stepVia(cur, hop, hp) {                    // idź do przejścia z bieżącej mapy do mapy hop (tylko w obszarze, w którym stoimy – jeśli wiadomo)
+    const m = db.maps[cur]; if (!m) return 'nieznana mapa ' + cur;
+    const lg = hasCg(m) ? String(liveGroup(cur)) : null;
+    let bg = null, bd = Infinity;
+    for (let pass = 0; pass < 2 && !bg; pass++) m.gw.forEach((g, i) => { if (String(g.to) === String(hop) && !isBad(cur, g) && (pass === 1 || lg === null || String(m.cg[i]) === lg)) { const d = cheb(hp, [g.x, g.y]); if (d < bd) { bd = d; bg = g; } } });
+    if (!bg) return 'brak przejścia do ' + hop;
+    const nd = exitNpcAt(bg.x, bg.y); if (nd && cheb(hp, [bg.x, bg.y]) <= 1) { talkNpc(nd); return 'rozmowa z NPC wyjścia → ' + hop; }
+    moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
+  }
+  function spotAreas(mapId, x, y) {                   // obszary mapy (etykiety), do których należy punkt (x,y); uczone przy wizycie na mapie (po prawdziwych kolizjach), potem pamiętane
+    mapId = String(mapId); x |= 0; y |= 0; const key = mapId + ':' + x + ',' + y; db.spotArea = db.spotArea || {};
+    try {
+      const e = E(), m = db.maps[mapId];
+      if (e && String(e.map.d.id) === mapId && hasCg(m)) {
+        const W = e.map.size.x, H = e.map.size.y, f = field([x, y]), set = new Set();
+        m.gw.forEach((g, i) => { let ok = g.x === x && g.y === y; for (let dy = -1; dy <= 1 && !ok; dy++) for (let dx = -1; dx <= 1 && !ok; dx++) { const xx = g.x + dx, yy = g.y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && f[yy * W + xx] >= 0) ok = true; } if (ok) set.add(String(m.cg[i])); });
+        if (set.size) { const a = [...set].sort(); if (JSON.stringify(db.spotArea[key]) !== JSON.stringify(a)) { db.spotArea[key] = a; save(); } return a; }
+      }
+    } catch (err) {}
+    return db.spotArea[key] || null;
+  }
   function navStep(target) {
     try {
       const e = E(); if (!e || !ready()) return 'gra nie gotowa';
       const cur = String(e.map.d.id); target = String(target); if (cur === target) return 'na miejscu';
       const hp = [e.hero.d.x | 0, e.hero.d.y | 0], hop = nextHop(cur, hp, target); if (hop === null) return 'brak trasy do mapy ' + target;
-      const m = db.maps[cur]; if (!m) return 'nieznana mapa ' + cur;
-      let bg = null, bd = Infinity; m.gw.forEach(g => { if (String(g.to) === String(hop) && !isBad(cur, g)) { const d = cheb(hp, [g.x, g.y]); if (d < bd) { bd = d; bg = g; } } });
-      if (!bg) return 'brak przejścia do ' + hop;
-      const nd = exitNpcAt(bg.x, bg.y); if (nd && cheb(hp, [bg.x, bg.y]) <= 1) { talkNpc(nd); return 'rozmowa z NPC wyjścia → ' + hop; }
-      moveTo(bg.x, bg.y); return 'idę do przejścia (' + bg.x + ',' + bg.y + ') → ' + ((db.maps[String(hop)] || {}).name || hop);
+      return stepVia(cur, hop, hp);
+    } catch (err) { return 'błąd nawigacji: ' + err.message; }
+  }
+  // jak navStep, ale celem jest punkt (x,y) na mapie: gdy leży w innym obszarze tej mapy (np. za jaskiniami), trasa prowadzi tak, by wejść w ten obszar
+  function navStepPos(target, x, y) {
+    try {
+      const e = E(); if (!e || !ready()) return 'gra nie gotowa';
+      const cur = String(e.map.d.id); target = String(target); const hp = [e.hero.d.x | 0, e.hero.d.y | 0], m = db.maps[cur];
+      const tg = spotAreas(target, x, y), lg = hasCg(m) ? String(liveGroup(cur)) : null;
+      if (cur === target) { if (!tg || lg === null || tg.includes(lg)) return 'na miejscu'; }
+      else if (!tg) return navStep(target);
+      const r = dijkstra(cur, hp, 0, e.hero.d.lvl, lg); let bk = null;
+      tg.forEach(g => { const k = target + '@' + g; if (r.best[k] && k !== r.start && (bk === null || r.best[k].t < r.best[bk].t)) bk = k; });
+      if (bk === null) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
+      let c = bk; while (r.prev[c] !== undefined && r.prev[c] !== r.start) c = r.prev[c];
+      if (r.prev[c] === undefined) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
+      return stepVia(cur, mapOf(c), hp);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
   }
   function costTo(fromMap, fromPos, targets) {          // szacowany czas (s) dojścia z mapy/pozycji do dowolnej z map-celów; Infinity, gdy brak trasy
@@ -1021,7 +1054,7 @@
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    nearTarget, navStep, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    nearTarget, navStep, navStepPos, spotAreas, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
