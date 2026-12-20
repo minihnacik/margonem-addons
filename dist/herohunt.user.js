@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.20
+// @version      4.21
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -983,7 +983,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.20', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.21', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1031,6 +1031,7 @@
       const r = dijkstra(cur, hp, 0, e.hero.d.lvl, lg); let bk = null;
       tg.forEach(g => { const k = target + '@' + g; if (r.best[k] && k !== r.start && (bk === null || r.best[k].t < r.best[bk].t)) bk = k; });
       if (bk === null) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
+      { const ch = [bk]; let q = bk; while (r.prev[q] !== undefined) { q = r.prev[q]; ch.unshift(q); } navStepPos.last = { start: lg, cel: tg, trasa: ch.join(' > ') }; }
       let c = bk; while (r.prev[c] !== undefined && r.prev[c] !== r.start) c = r.prev[c];
       if (r.prev[c] === undefined) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
       return stepVia(cur, mapOf(c), hp);
