@@ -2203,7 +2203,7 @@ try {
         if (o && cur && String(o.m[0]) !== String(j.mon) && rankOf(o) < rankOf(cur)) { log('pilniejszy: ' + o.m[1] + ' (' + (o.st.s === 'soon' ? 'okno, do maks. ' + o.st.left + ' s' : o.st.s) + ') zamiast ' + cur.m[1]); S.job = j = null; save(); }
         else if (!cur && o) { log('zadanie ' + Logic.mon(j.mon)[1] + ' nieaktualne – wybieram od nowa'); S.job = j = null; save(); }
       }
-      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const o = open(), cr = plan().find(r => String(r.m[0]) === String(j.mon)); if (o && String(o.m[0]) !== String(j.mon) && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const pl0 = plan(), o = pl0.find(r => r.c && String(r.m[0]) !== String(j.mon) && rankOf(r) <= 2), cr = pl0.find(r => String(r.m[0]) === String(j.mon)); if (o && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
@@ -2293,7 +2293,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.3', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elita II', version: '0.4', description: 'Polowanie na elity II: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
@@ -2667,7 +2667,7 @@ try {
         if (o && cur && String(o.m[0]) !== String(j.mon) && rankOf(o) < rankOf(cur)) { log('pilniejszy: ' + o.m[1] + ' (' + (o.st.s === 'soon' ? 'okno, do maks. ' + o.st.left + ' s' : o.st.s) + ') zamiast ' + cur.m[1]); S.job = j = null; save(); }
         else if (!cur && o) { log('zadanie ' + Logic.mon(j.mon)[1] + ' nieaktualne – wybieram od nowa'); S.job = j = null; save(); }
       }
-      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const o = open(), cr = plan().find(r => String(r.m[0]) === String(j.mon)); if (o && String(o.m[0]) !== String(j.mon) && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const pl0 = plan(), o = pl0.find(r => r.c && String(r.m[0]) !== String(j.mon) && rankOf(r) <= 2), cr = pl0.find(r => String(r.m[0]) === String(j.mon)); if (o && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
