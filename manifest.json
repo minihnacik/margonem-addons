@@ -27,7 +27,7 @@
     {
       "id": "elite1",
       "name": "Elita",
-      "version": "0.2",
+      "version": "0.3",
       "file": "mods/elite1/elite1.js",
       "description": "Polowanie na potwory rangi elita (lista margoworld.pl/npc/elite): tak samo jak Elita II"
     }

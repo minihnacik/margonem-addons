@@ -333,7 +333,8 @@
     const rank = rankOf;
     const key = r => (r.st.s === 'unknown' || r.st.s === 'up') ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
-    return rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
+    const near = r => { const k = rank(r); return k >= 1 && k <= 2 && locHere(r.m) >= 0 ? 0 : 1; };              // bez okna na liście: najpierw elity, które mają miejsce na mapie, na której stoimy (bez wychodzenia z mapy)
+    return rows.sort((a, b) => rank(a) - rank(b) || near(a) - near(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
   }
   function summary() {                                                                 // krótki obraz sytuacji: co gotowe, czego brak timera, co odlicza
     const rows = plan(), f = r => r.m[1] + (r.c ? ' [' + r.c.nick + ']' : ' [brak postaci]');
@@ -453,6 +454,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite1', name: 'Elita', version: '0.2', description: 'Polowanie na elity (ranga elita): wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite1', name: 'Elita', version: '0.3', description: 'Polowanie na elity (ranga elita): wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
