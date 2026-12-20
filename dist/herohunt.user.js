@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.18
+// @version      4.19
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -115,7 +115,16 @@
     try { const n = E().npcs.getById ? E().npcs.getById(id) : null; if (n && typeof n.onClick === 'function') { n.onClick(); return 'npc.onClick'; } } catch (err) {}
     return null;
   }
-  function exitNpcAt(x, y) { try { return Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n).find(d => d.x === x && d.y === y && /exit/i.test(String(d.icon || ''))); } catch (err) { return null; } }
+  function exitNpcAt(x, y) { try {
+    const l = Object.values(E().npcs.getDrawableList() || {}).map(n => n.d || n), m = db.maps[String(E().map.d.id)], man = m && m.gw.some(g => g.npc === 2 && g.x === x && g.y === y);      // npc:2 = ręcznie zdefiniowane przejście przez rozmowę z NPC (dowolna ikona)
+    return l.find(d => d.x === x && d.y === y && (man || /exit/i.test(String(d.icon || ''))));
+  } catch (err) { return null; } }
+  function addNpcGate(fromMap, x, y, toMap) {                      // ręczne przejście: rozmowa z NPC na (x,y) mapy fromMap przenosi na toMap (zapamiętywane)
+    fromMap = String(fromMap); toMap = +toMap; const m = db.maps[fromMap]; if (!m) return 'mapa ' + fromMap + ' nieznana – wejdź na nią raz';
+    if (m.gw.some(g => g.x === x && g.y === y)) return 'jest już przejście na (' + x + ',' + y + ')';
+    m.gw.push({ to: toMap, x, y, key: 0, lvl: 0, npc: 2 }); if (m.cg) m.cg.push(String(defGroup(m))); Object.keys(hopCache).forEach(k => delete hopCache[k]); Object.keys(hopFail).forEach(k => delete hopFail[k]); arrCache = {}; save();
+    return 'dodano: ' + m.name + ' (' + x + ',' + y + ') → ' + ((db.maps[String(toMap)] || {}).name || toMap);
+  }
   function mapIdByName(nm, fromId) {                              // id mapy po nazwie; przy kilku mapach o tej samej nazwie – tej, która ma wyjście z powrotem do bieżącej
     const c = Object.keys(db.maps).filter(k => (db.maps[k].name || '').toLowerCase() === String(nm).toLowerCase());
     if (c.length === 1) return +c[0]; if (!c.length) return null;
@@ -974,7 +983,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.18', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.19', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1067,7 +1076,7 @@
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    nearTarget, navStep, navStepPos, spotAreas, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    nearTarget, addNpcGate, navStep, navStepPos, spotAreas, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
