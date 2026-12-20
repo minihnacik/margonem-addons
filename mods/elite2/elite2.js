@@ -293,12 +293,12 @@
     const tiles = [...document.querySelectorAll('[data-shared-context-menu-key*="-timer_"]')].map(n => { const pl = n.querySelector('[aria-label*="gracz"]');
       const sp = n.querySelector('span[id]'); return { key: n.getAttribute('data-shared-context-menu-key'), text: (n.textContent || '').replace(/\s+/g, ' ').trim(), players: pl ? parseInt(pl.textContent, 10) || 0 : 0, cls: sp ? String(sp.className) : '' }; });
     const d = Logic.parseTimerTiles(tiles.filter(tl => { const id = (/-timer_(\d+):/.exec(tl.key || '') || [])[1], mo = id && Logic.mon(id); return !!mo && Logic.tileMatches(tl, mo); })), t = now();   // tylko kafelki istniejące i o zgodnej nazwie – brak kafelka = polegamy na pamięci
-    try {                                                                              // lokalny minutnik gry (gargonem-timer): uzupełnia Lootloga – tam nie ma elit I
+    try {                                                                              // lokalny minutnik gry (gargonem-timer): ma pierwszeństwo; Lootlog uzupełnia resztę (tam nie ma elit I)
       const byName = {}; MON.forEach(mo => { const k = Logic.norm(mo[1]); byName[k] = byName[k] === undefined ? mo : null; });
       document.querySelectorAll('.gargonem-timer').forEach(n => {
         const nm = n.querySelector('.gargonem-timer-name'), tm = n.querySelector('.gargonem-timer-time'); if (!nm || !tm) return;
-        const mo = byName[Logic.norm(nm.textContent)], x = /(-?)(\d+):(\d\d):(\d\d)/.exec(tm.textContent || ''); if (!mo || !x || d[mo[0]]) return;      // kafelek Lootloga ma pierwszeństwo
-        d[mo[0]] = { sec: (+x[2] * 3600 + +x[3] * 60 + +x[4]) * (x[1] ? -1 : 1), state: x[1] ? 'over' : 'before', players: 0 };
+        const mo = byName[Logic.norm(nm.textContent)], x = /(-?)(\d+):(\d\d):(\d\d)/.exec(tm.textContent || ''); if (!mo || !x) return;      // lokalny minutnik ma pierwszeństwo przed Lootlogiem (Lootlog tylko uzupełnia)
+        d[mo[0]] = { sec: (+x[2] * 3600 + +x[3] * 60 + +x[4]) * (x[1] ? -1 : 1), state: x[1] ? 'over' : 'before', players: d[mo[0]] ? d[mo[0]].players : 0 };
       });
     } catch (err) {}
     S.dom = S.dom || {}; S.kills = S.kills || {};
@@ -579,6 +579,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.4', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.5', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
