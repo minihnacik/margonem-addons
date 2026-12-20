@@ -1,5 +1,5 @@
 const L = require('../mods/elite2/elite2.js'); const assert = require('assert');
-assert.strictEqual(L.MON.length, 108);
+assert.strictEqual(L.MON.length, 195); assert.strictEqual(new Set(L.MON.map(m => m[0])).size, 195); assert(L.LOCS && Object.keys(L.LOCS).length >= 50);
 assert(Math.abs(L.respawnSec(100, 3) - 284.3) < 0.1);
 assert(Math.abs(L.respawnSec(300, 1) - L.respawnSec(200, 1)) < 1e-9);              // lvl > 200 liczone jak 200
 const m = L.mon(63628), cs = [{ id: 1, nick: 'a', lvl: 250 }, { id: 2, nick: 'b', lvl: 300 }, { id: 3, nick: 'c', lvl: 402 }];

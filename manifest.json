@@ -19,17 +19,10 @@
     },
     {
       "id": "elite2",
-      "name": "Elita II",
-      "version": "0.4",
+      "name": "Elity (I + II)",
+      "version": "1.0",
       "file": "mods/elite2/elite2.js",
-      "description": "Polowanie na potwory elita II: konfiguracja, wybór postaci wg przewagi lvl, podróż, respawn"
-    },
-    {
-      "id": "elite1",
-      "name": "Elita",
-      "version": "0.3",
-      "file": "mods/elite1/elite1.js",
-      "description": "Polowanie na potwory rangi elita (lista margoworld.pl/npc/elite): tak samo jak Elita II"
+      "description": "Polowanie na elity i elity II (jeden start, skrót I): konfiguracja, wybór postaci wg przewagi lvl, podróż, respawn"
     }
   ]
 }
