@@ -429,6 +429,7 @@ try {
         if (g.lvl > lvl || done[tn]) continue;
         const pm = cur !== start && prev[cur] !== undefined ? mapOf(prev[cur]) : null;       // skąd weszliśmy – daje prawdziwą długość marszu po kolizjach
         const ll = pm === null && cur === start ? liveLeg(cm, best[cur].pos, g) : null; 
+        if (ll === -1) continue;                           // z miejsca, w którym stoimy, nie da się dojść do tego przejścia (kolizje na żywo) – nie planujemy przez nie
         const wk = pm !== null ? walkT(cm, best[cur].pos, [g.x, g.y], pm, null) : (ll >= 0 ? ll : null), walk = wk !== null ? wk : cheb(best[cur].pos, [g.x, g.y]);
         const nt = best[cur].t + walk * CFG.SEC_PER_TILE + (g.key ? 30 : 0) + CFG.MAP_CHANGE_SEC + (cur !== start ? (db.pen[cm] || 0) : 0);   // przejścia z kluczem: dozwolone, ale z karą
         if (!best[tn] || nt < best[tn].t) { best[tn] = { t: nt, pos: (pairOf(cm, g) || {}).pos || arrival(cm, to) }; prev[tn] = cur; heap.push(nt, tn); }
@@ -1140,7 +1141,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.21', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.22', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
