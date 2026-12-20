@@ -906,9 +906,14 @@ try {
   function clearChecked(h) { Object.keys(db.checked).forEach(k => { if (k.startsWith(h + '|')) delete db.checked[k]; }); save(); }
 
   // ---------- ruch postaci ----------
+  const mv = { x: -1, y: -1, px: -1, py: -1, moved: 0, sent: 0, map: null };
   function moveTo(x, y) {
     const hero = E().hero;
     try {
+      const d = hero.d, t = Date.now(), mp = String(E().map.d.id);                          // kolejne autoGoTo do tego samego celu, gdy postać już idzie, przerywa marsz po jednym kroku – nie ponawiaj
+      if (d.x !== mv.px || d.y !== mv.py) { mv.px = d.x; mv.py = d.y; mv.moved = t; }
+      if (mv.map === mp && mv.x === x && mv.y === y && t - mv.sent < 20000 && t - mv.moved < 1500) return true;
+      mv.x = x; mv.y = y; mv.sent = t; mv.moved = t; mv.map = mp;
       if (typeof hero.autoGoTo === 'function') { hero.autoGoTo({ x, y }); return true; }
       if (typeof hero.goTo === 'function') { hero.goTo({ x, y }); return true; }
     } catch (err) { console.warn('HHX moveTo', err); }
@@ -1126,7 +1131,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.16', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.17', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
