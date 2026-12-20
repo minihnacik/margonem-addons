@@ -166,6 +166,8 @@
   let api = null, root = null;
   const S = { chars: {}, sel: {}, mult: 3, mode: 'lowest', kills: {}, job: null, auto: false, relog: null };
   const save = () => { if (api) api.storage.set('state', S); };
+  const MODID = 'elite2';
+  const claim = () => { window.__elitaActive = MODID; };                                              // tylko jeden moduł elit steruje postacią naraz
   const log = () => {};                                                                // logi usunięte na prośbę – wywołania zostają jako puste (bez wpływu na działanie)
   try { localStorage.removeItem('elita2_log_v1'); } catch (err) {}
 
@@ -344,6 +346,8 @@
   const inBattle = () => { try { const b = E().battle; return !!(b && b.warriorsList && Object.keys(b.warriorsList).length && b.show !== false && !b.endBattle); } catch (err) { return false; } };   // jak w Spell Triggerze
   let busy = false, lastStep = 0;
   async function loop() {
+    if (S.auto && window.__elitaActive && window.__elitaActive !== MODID) { S.auto = false; S.job = null; save(); try { render(); } catch (err) {} return; }      // drugi moduł elit przejął sterowanie
+    if (S.auto && !window.__elitaActive) claim();
     if (busy || !S.auto || !E() || !readMe()) return;
     readDeath();
     busy = true;
@@ -416,7 +420,7 @@
   function render() {
     if (!root) return; root.textContent = ''; root.style.font = '12px sans-serif'; root.style.color = '#e8e8ee'; root.style.padding = '6px';
     const top = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap');
-    top.append(el('button', S.auto ? '■ Stop (I)' : '▶ Start (I)', () => { S.auto = !S.auto; save(); render(); }), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
+    top.append(el('button', S.auto ? '■ Stop (I)' : '▶ Start (I)', () => { S.auto = !S.auto; if (S.auto) claim(); save(); render(); }), el('button', 'Odśwież postacie', () => { readAccountChars(); readMe(); save(); render(); }));
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
@@ -447,7 +451,7 @@
     document.addEventListener('keydown', e => {                                                   // skrót I: Start / Stop
       if (e.key !== 'i' && e.key !== 'I' || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
       const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
-      S.auto = !S.auto; if (!S.auto) S.job = null; save(); log('skrót I: ' + (S.auto ? 'START' : 'STOP')); try { render(); } catch (err) {}
+      S.auto = !S.auto; if (S.auto) claim(); if (!S.auto) S.job = null; save(); log('skrót I: ' + (S.auto ? 'START' : 'STOP')); try { render(); } catch (err) {}
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
