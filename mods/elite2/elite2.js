@@ -350,7 +350,8 @@
       const cur = String(E().map.d.id), pos = [E().hero.d.x | 0, E().hero.d.y | 0];
       const walk = h.costTo(cur, pos, ids); const tps = h.tps().filter(t => t.wait <= 0 && !(S.tpBad[t.id] > t0));
       let best = null, bc = Infinity; tps.forEach(t => { const c = TP_USE_S + h.costTo(t.map, [t.x, t.y], ids); if (c < bc) { bc = c; best = t; } });
-      if (!isFinite(walk)) return false;                                                                  // nie umiemy wycenić drogi pieszo – nie zgadujemy, bez teleportu
+      if (best && !isFinite(walk) && isFinite(bc)) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) { j.tpDone = true; S.tpMon[mk] = t0 + 600000; } save(); h.useTp(best.id); return true; }      // pieszo brak trasy, a z teleportu jest – bierzemy teleport
+      if (!isFinite(walk)) return false;
       if (best && bc + TP_MARGIN_S < walk && bc < walk * 0.7) { S.tpTry = { id: best.id, map: cur, t: t0 }; if (j) { j.tpDone = true; S.tpMon[mk] = t0 + 600000; } save(); h.useTp(best.id); log('teleport: ' + (best.name || best.item) + ' (~' + Math.round(bc) + ' s zamiast ~' + (isFinite(walk) ? Math.round(walk) : '∞') + ' s pieszo)'); return true; }
     } catch (err) {}
     return false;
@@ -579,6 +580,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.5', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.6', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
