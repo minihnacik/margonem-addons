@@ -2270,6 +2270,32 @@ try {
       if (wk.x === x && wk.y === y && t - wk.sent < 20000 && t - wk.moved < 1500) return true;           // idzie – nie przeszkadzamy
       wk.x = x; wk.y = y; wk.sent = t; wk.moved = t; let tg = null; try { tg = window.HHX && window.HHX.nearTarget && window.HHX.nearTarget(x, y, 2); } catch (err) {} if (tg) { x = tg[0]; y = tg[1]; } h.autoGoTo({ x, y }); return true;
     } catch (err) { return false; } }
+  // =============== TYTANI (obstawianie w przerwach między elitami) ===============
+  // [id NPC, nazwa, lvl, id mapy, x, y, nazwa mapy] – respawn tytana (margoworld.pl/npc/titan)
+  const TITANS = [[49550, 'Dziewicza Orlica', 51, 1800, 13, 45, 'Migotliwa Pieczara'], [47071, 'Zabójczy Królik', 70, 1745, 14, 18, 'Grota Caerbannoga - leże bestii'], [51534, 'Renegat Baulus', 101, 6950, 27, 11, 'Bandyckie Chowisko - skarbiec'],
+    [49314, 'Piekielny Arcymag', 131, 7061, 23, 13, 'Wulkan Politraki - Piekielne Czeluście'], [333269, 'Versus Zoons', 154, 7478, 29, 10, 'Lokum Złych Goblinów - pracownia'], [240524, 'Łowczyni Wspomnień', 177, 6058, 31, 13, 'Źródło Wspomnień'],
+    [237283, 'Przyzywacz Demonów', 204, 5947, 22, 20, 'Komnata Krwawych Obrzędów'], [368337, 'Maddok Magua', 231, 7849, 15, 54, 'Nora Jaszczurzych Koszmarów - źródło'], [75381, 'Tezcatlipoca', 258, 5710, 20, 10, 'Teotihuacan'],
+    [257037, 'Barbatos Smoczy Strażnik', 285, 3313, 11, 14, 'Sala Zrujnowanej Świątyni'], [4876, 'Tanroth', 300, 2758, 32, 13, 'Sala Tronowa']];
+  const titanOf = id => TITANS.find(t => t[0] === +id) || null;
+  const titanHolders = () => { const as = S.titan || {}; return Object.keys(as).filter(c => as[c] && titanOf(as[c]) && S.chars[c] && !((S.dead || {})[c] > now())); };
+  let parkStepAt = 0;
+  function parkStep() {                                                                  // przerwa między elitami: postać przypisana do tytana stoi przy jego respawnie
+    const hs = titanHolders(); if (!S.titanOn || !hs.length) return false;
+    const cur = me(), hid = hs.includes(cur) ? cur : hs[0], t = titanOf(S.titan[hid]);
+    S.park = { char: hid, titan: t[1], at: now() };
+    if (cur !== hid) {                                                                   // przelogowanie na postać obstawiającą tytana
+      if (now() - (S.parkRelogAt || 0) < 20000) return true; S.parkRelogAt = now(); S.parkTry = (S.parkTry || 0) + 1;
+      if (S.parkTry > 4) { S.titanOn = false; S.parkTry = 0; save(); try { render(); } catch (err) {} return false; }                 // 4 nieudane próby – wyłącz obstawianie, elity działają dalej
+      save(); clickAvatar(hid); return true;
+    }
+    S.parkTry = 0;
+    if (now() - parkStepAt < 1200) return true; parkStepAt = now();
+    const e = E(), here = String(e.map.d.id) === String(t[3]);
+    if (!here) { const pj = S.parkJob = S.parkJob || { mon: 'titan' }; if (tryTeleport([String(t[3])], pj)) return true; try { const r = window.HHX && window.HHX.navStepPos ? window.HHX.navStepPos(t[3], t[4], t[5]) : 'brak HeroHunta'; S.park.txt = r; } catch (err) {} return true; }
+    S.parkJob = null; const d = e.hero.d;
+    if (Math.max(Math.abs(d.x - t[4]), Math.abs(d.y - t[5])) > 2) walkTo(t[4], t[5]); else S.park.txt = 'stoję przy ' + t[1];
+    return true;
+  }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
     const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
     console.log('[Elita2] atak', cmd, { npc: { id: d.id, nick: d.nick, x: d.x, y: d.y, tpl: d.tpl, wt: d.wt, type: d.type }, hero: { x: hd.x, y: hd.y }, bitwa: !!(e.battle && e.battle.show) });
@@ -2401,6 +2427,7 @@ try {
         let cand = open(), wait = false;
         if (!cand) { cand = plan().find(r => r.c); wait = !!cand && cand.st.s !== 'up'; }
         else if (cand.st.s === 'down' || cand.st.s === 'unknown') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
+        if (S.titanOn && (!cand || rankOf(cand) >= 3) && parkStep()) return;                                           // przerwa między elitami → obstawiamy tytana
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + SKIP_MS; save(); return; }
         if (cand.st.s === 'unknown' || cand.st.s === 'up') { S.visit = S.visit || {}; S.visit[cand.m[0]] = now(); }
@@ -2455,6 +2482,14 @@ try {
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
+    const tt = el('div', null, null, 'margin-bottom:6px;padding:4px;border:1px solid #333');
+    const ton = el('input'); ton.type = 'checkbox'; ton.checked = !!S.titanOn; ton.onchange = () => { S.titanOn = ton.checked; S.parkTry = 0; save(); render(); };
+    tt.append(el('label', null, null, 'font-weight:bold').appendChild(ton).parentNode, el('span', ' Obstawiaj tytana w przerwach między elitami (postać stoi na respawnie tytana; gdy elita wchodzi w okno – przelogowanie, zbicie i powrót)', null, 'color:#cdb'));
+    chars().sort((a, b) => b.lvl - a.lvl).forEach(ch => { S.titan = S.titan || {}; const sel = el('select'); sel.style.cssText = 'font-size:11px;max-width:230px';
+      const o0 = el('option', '— nie obstawia —'); o0.value = ''; sel.appendChild(o0); TITANS.forEach(t => { const o = el('option', t[1] + ' (' + t[2] + ') – ' + t[6]); o.value = t[0]; if (String(S.titan[ch.id]) === String(t[0])) o.selected = true; sel.appendChild(o); });
+      sel.onchange = () => { if (sel.value) S.titan[ch.id] = +sel.value; else delete S.titan[ch.id]; save(); }; const rw = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-top:2px'); rw.append(el('span', ch.nick + ' ' + ch.lvl, null, 'min-width:130px'), sel); tt.appendChild(rw); });
+    root.appendChild(tt);
+    if (S.titanOn && S.park && now() - S.park.at < 5000) root.appendChild(el('div', 'Obstawianie: ' + ((S.chars[S.park.char] || {}).nick || S.park.char) + ' → ' + S.park.titan + (S.park.txt ? ' • ' + S.park.txt : ''), null, 'color:#cdb;margin-bottom:6px'));
     const pl = plan();
     if (S.job) root.appendChild(el('div', 'Zadanie: ' + (Logic.mon(S.job.mon) || [])[1] + ' • etap: ' + S.job.stage + ' • ' + ((S.chars[S.job.char] || {}).nick || S.job.char), null, 'color:#7fd;margin-bottom:6px'));
     const filter = el('input'); filter.placeholder = 'szukaj potwora…'; filter.style.cssText = 'width:100%;margin-bottom:4px'; root.appendChild(filter);
@@ -2475,7 +2510,7 @@ try {
     filter.oninput = draw; draw();
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { walkLog: () => WL.map(x => JSON.stringify(x)).join("\n"), logic: Logic, S, LOCS, locsOf, curMon, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { TITANS, parkStep, walkLog: () => WL.map(x => JSON.stringify(x)).join("\n"), logic: Logic, S, LOCS, locsOf, curMon, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); if ((S.v || 0) < 2) { S.v = 2; S.kills = {}; S.skip = {}; S.dom = {}; S.ign = {}; S.job = null; }   /* wyczyść błędne „zabicia” zapisane przez poprzednie wersje */ Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
@@ -2486,7 +2521,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.8', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.9', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
