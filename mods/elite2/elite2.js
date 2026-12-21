@@ -358,7 +358,7 @@
   }
   // podsłuch poleceń ruchu (diagnostyka „krok i stop”): Elita2.walkLog() – ostatnie wywołania autoGoTo z celem, pozycją i źródłem
   const WL = []; let wlOn = false;
-  function hookWalk() { try { const h = E().hero; if (wlOn || !h || typeof h.autoGoTo !== 'function' || h.autoGoTo.__wl) return; const o = h.autoGoTo; const f = function (p) { try { const st = String(new Error().stack || '').split('\n').slice(2, 6).map(x => x.trim().replace(/^at\s+/, '').replace(/https?:\/\/[^\s)]*\//g, '')).join(' < '); WL.push({ t: Date.now() % 1000000, to: p && [p.x, p.y], at: [h.d.x, h.d.y], map: E().map.d.id, job: S.job ? S.job.stage + ':' + S.job.mon : null, from: st }); if (WL.length > 60) WL.shift(); } catch (err) {} return o.apply(this, arguments); }; f.__wl = 1; h.autoGoTo = f; wlOn = true; } catch (err) {} }
+  function hookWalk() { try { const h = E().hero; if (wlOn || !h || typeof h.autoGoTo !== 'function' || h.autoGoTo.__wl) return; const o = h.autoGoTo; const f = function (p) { try { const st = String(new Error().stack || '').split('\n').slice(2, 6).map(x => x.trim().replace(/^at\s+/, '').replace(/https?:\/\/[^\s)]*\//g, '')).join(' < '); WL.push({ t: Date.now() % 1000000, to: p && [p.x, p.y], at: [h.d.x, h.d.y], map: E().map.d.id, job: S.job ? S.job.stage + ':' + S.job.mon : null, from: st }); const en = WL[WL.length - 1]; setTimeout(() => { try { en.po700ms = [h.d.x, h.d.y]; const rd = h.road || h.path || h.d.path || h.d.road; en.droga = rd ? (rd.length != null ? rd.length : typeof rd) : null; } catch (err) {} }, 700); if (WL.length > 60) WL.shift(); } catch (err) {} return o.apply(this, arguments); }; f.__wl = 1; h.autoGoTo = f; wlOn = true; } catch (err) {} }
   const wk = { x: -1, y: -1, px: -1, py: -1, moved: 0, sent: 0 };
   function walkTo(x, y) {                                                                                // nie wydawaj nowego polecenia, dopóki postać idzie do tego samego celu (ponowne autoGoTo co chwilę przerywa marsz po jednym kroku)
     try {
@@ -583,6 +583,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.7', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.8', description: 'Polowanie na elity i elity II – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
