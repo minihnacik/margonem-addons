@@ -2427,7 +2427,7 @@ try {
         let cand = open(), wait = false;
         if (!cand) { cand = plan().find(r => r.c); wait = !!cand && cand.st.s !== 'up'; }
         else if (cand.st.s === 'down' || cand.st.s === 'unknown') wait = true;                                                                      // jeszcze nie otwarte – ustaw się na miejscu   // brak okna: czekamy na miejscu na potwora bez timera (albo z najkrótszym odliczaniem)
-        if (S.titanOn && (!cand || (rankOf(cand) >= 3 && (cand.st.left || 0) > (S.parkMin == null ? 300 : S.parkMin))) && parkStep()) return;                                           // przerwa między elitami → obstawiamy tytana
+        if (S.titanOn && (!cand || (rankOf(cand) >= 3 && (cand.st.left || 0) > (S.parkMin == null ? 0 : S.parkMin))) && parkStep()) return;                                           // przerwa między elitami → obstawiamy tytana
         if (!cand) { log('brak gotowego potwora / postaci spełniającej przewagę lvl'); return; }
         if (!wait && !(S.sel[cand.m[0]] && S.sel[cand.m[0]].noHit) && await someoneFighting(cand.m)) { log(cand.m[1] + ': ktoś już bije (Lootlog), pomijam'); S.skip = S.skip || {}; S.skip[cand.m[0]] = now() + SKIP_MS; save(); return; }
         if (cand.st.s === 'unknown' || cand.st.s === 'up') { S.visit = S.visit || {}; S.visit[cand.m[0]] = now(); }
@@ -2485,8 +2485,8 @@ try {
     const tt = el('div', null, null, 'margin-bottom:6px;padding:4px;border:1px solid #333');
     const ton = el('input'); ton.type = 'checkbox'; ton.checked = !!S.titanOn; ton.onchange = () => { S.titanOn = ton.checked; S.parkTry = 0; save(); render(); };
     tt.append(el('label', null, null, 'font-weight:bold').appendChild(ton).parentNode, el('span', ' Obstawiaj tytana w przerwach między elitami (postać stoi na respawnie tytana; gdy elita wchodzi w okno – przelogowanie, zbicie i powrót)', null, 'color:#cdb'));
-    const pm = el('input'); pm.type = 'number'; pm.min = 0; pm.step = 30; pm.style.width = '56px'; pm.value = S.parkMin == null ? 300 : S.parkMin; pm.onchange = () => { S.parkMin = Math.max(0, +pm.value || 0); save(); };
-    tt.appendChild(el('div', null, null, 'margin-top:3px;color:#cdb')).append(el('span', 'Obstawiaj tylko, gdy do następnej elity zostało więcej niż '), pm, el('span', ' s (kolejne elity zaraz po sobie – idziemy od razu do następnej)'));
+    const pm = el('input'); pm.type = 'number'; pm.min = 0; pm.step = 30; pm.style.width = '56px'; pm.value = S.parkMin == null ? 0 : S.parkMin; pm.onchange = () => { S.parkMin = Math.max(0, +pm.value || 0); save(); };
+    tt.appendChild(el('div', null, null, 'margin-top:3px;color:#cdb')).append(el('span', 'Na elitę logujemy, gdy do jej okna zostało mniej niż '), pm, el('span', ' s (0 = dopiero gdy zaczyna respić; więcej = wcześniej)'));
     chars().sort((a, b) => b.lvl - a.lvl).forEach(ch => { S.titan = S.titan || {}; const sel = el('select'); sel.style.cssText = 'font-size:11px;max-width:230px';
       const o0 = el('option', '— nie obstawia —'); o0.value = ''; sel.appendChild(o0); TITANS.forEach(t => { const o = el('option', t[1] + ' (' + t[2] + ') – ' + t[6]); o.value = t[0]; if (String(S.titan[ch.id]) === String(t[0])) o.selected = true; sel.appendChild(o); });
       sel.onchange = () => { if (sel.value) S.titan[ch.id] = +sel.value; else delete S.titan[ch.id]; save(); }; const rw = el('div', null, null, 'display:flex;gap:6px;align-items:center;margin-top:2px'); rw.append(el('span', ch.nick + ' ' + ch.lvl, null, 'min-width:130px'), sel); tt.appendChild(rw); });
@@ -2523,7 +2523,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.10', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.11', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
