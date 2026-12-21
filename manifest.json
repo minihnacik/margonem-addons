@@ -20,7 +20,7 @@
     {
       "id": "elite2",
       "name": "Elity (I + II)",
-      "version": "1.16",
+      "version": "1.17",
       "file": "mods/elite2/elite2.js",
       "description": "Polowanie na elity i elity II (jeden start, skrót I): konfiguracja, wybór postaci wg przewagi lvl, podróż, respawn"
     }
