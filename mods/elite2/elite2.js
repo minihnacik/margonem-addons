@@ -571,7 +571,11 @@
             log(m[1] + ': nie stoi (sprawdzone ' + locsOf(Logic.mon(m[0])).length + ' miejsc) – biorę następnego'); }
           return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
-        if (noHit) { if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }       // „nie bij”: podchodzimy pod potwora, ale nie atakujemy
+        if (noHit) {                                                                                      // „nie bij”: stoimy w miejscu respawnu – nie podchodzimy do potwora i nie atakujemy
+          const hh = E().hero.d, away = Math.max(Math.abs(m[4] - hh.x), Math.abs(m[5] - hh.y)) > 2;
+          if (away && !j.stoodAtSpot) { if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } }
+          else j.stoodAtSpot = true;
+          return; }
         if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
       }
     } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
@@ -626,6 +630,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.17', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.18', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
