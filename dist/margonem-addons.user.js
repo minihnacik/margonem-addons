@@ -2456,7 +2456,7 @@ try {
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
         if (!d) {                                                                                       // elity nie widać: mgła wojny – trzeba podejść pod jej miejsce, dopiero potem wiadomo, czy stoi
           const e = E().hero.d, atSpot = Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) <= 2, st = statusOf(m).s;
-          if (!noHit && !atSpot) { j.arriveAt = 0; if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } return; }       // spot w innym obszarze mapy (np. za jaskiniami) – HeroHunt wyznacza drogę przez inne mapy
+          if (!atSpot) { j.arriveAt = 0; if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } return; }       // spot w innym obszarze mapy (np. za jaskiniami) – HeroHunt wyznacza drogę przez inne mapy
           if (!j.arriveAt) j.arriveAt = now();
           const waited = now() - j.arriveAt;
           if (st === 'down') { if (now() - lastStep > 15000) { lastStep = now(); log('czekam na ' + m[1] + ' (' + m[6] + ')\n' + summary()); } return; }           // znany timer, okno jeszcze nie otwarte – stoimy na miejscu
@@ -2467,7 +2467,7 @@ try {
             log(m[1] + ': nie stoi (sprawdzone ' + locsOf(Logic.mon(m[0])).length + ' miejsc) – biorę następnego'); }
           return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
-        if (noHit) { if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }
+        if (noHit) { if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 20000) { lastStep = now(); log('stoję przy ' + m[1] + ' – tryb „nie bij”, czekam aż ktoś go zbije'); } return; }       // „nie bij”: podchodzimy pod potwora, ale nie atakujemy
         if (dist > 1) { if (now() - lastStep > 1200) { lastStep = now(); walkTo(d.x, d.y); } } else if (now() - lastStep > 1500) { lastStep = now(); log('atak:', attack(d)); }
       }
     } catch (err) { console.warn('[Elita2]', err); } finally { busy = false; }
@@ -2522,7 +2522,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.12', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.13', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
