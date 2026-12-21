@@ -2423,6 +2423,7 @@ try {
         else if (!cur && o) { log('zadanie ' + Logic.mon(j.mon)[1] + ' nieaktualne – wybieram od nowa'); S.job = j = null; save(); }
       }
       if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const pl0 = plan(), o = pl0.find(r => r.c && String(r.m[0]) !== String(j.mon) && rankOf(r) <= 2), cr = pl0.find(r => String(r.m[0]) === String(j.mon)); if (o && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
+      if (j && S.sel[j.mon] && S.sel[j.mon].char && String(S.sel[j.mon].char) !== String(j.char) && !inBattle()) { log('zadanie na innej postaci niż wybrana – wybieram od nowa'); S.job = j = null; save(); }       // postać wybrana ręcznie ma pierwszeństwo nad zapamiętanym zadaniem
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
       if (!j) {
         let cand = open(), wait = false;
@@ -2501,7 +2502,7 @@ try {
         const el_ = Logic.eligible(chars(), m, DIFF0), chSel = el('select'); chSel.style.cssText = 'width:130px;font-size:11px'; chSel.title = 'Postać do tego potwora (auto = najniższa pasująca)';
         const o0 = el('option', el_.length ? 'auto: ' + (pk ? pk.nick : '') : 'brak postaci'); o0.value = ''; chSel.appendChild(o0);
         el_.forEach(ch => { const o = el('option', ch.nick + ' (' + ch.lvl + ')'); o.value = ch.id; if (String(c.char) === String(ch.id)) o.selected = true; chSel.appendChild(o); });
-        chSel.disabled = !el_.length; chSel.onchange = () => { c.char = chSel.value; save(); draw(); };
+        chSel.disabled = !el_.length; chSel.onchange = () => { c.char = chSel.value; if (S.job && String(S.job.mon) === String(m[0]) && c.char && String(S.job.char) !== String(c.char)) { S.job = null; log('zmieniono postać dla ' + m[1] + ' – zadanie anulowane'); } save(); draw(); };
         const row = el('div', null, null, 'display:flex;gap:6px;align-items:center;padding:1px 0;border-bottom:1px solid #333');
         const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.on; cb.onchange = () => { c.on = cb.checked; if (!c.on && S.job && String(S.job.mon) === String(m[0])) { S.job = null; log('odznaczono ' + m[1] + ' – zadanie anulowane'); } save(); };
         const stt = { up: ['stoi', '#6c6'], soon: ['wkrótce ' + fmt(st.left), '#ec6'], down: ['za ' + fmt(st.left), '#999'], unknown: ['?', '#888'] }[st.s];
@@ -2522,7 +2523,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.13', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.14', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
