@@ -921,7 +921,7 @@ try {
     try {
       const d = hero.d, t = Date.now(), mp = String(E().map.d.id);                          // kolejne autoGoTo do tego samego celu, gdy postać już idzie, przerywa marsz po jednym kroku – nie ponawiaj
       if (d.x !== mv.px || d.y !== mv.py) { mv.px = d.x; mv.py = d.y; mv.moved = t; }
-      if (mv.map === mp && mv.x === x && mv.y === y && t - mv.sent < 20000 && t - mv.moved < 1500) return true;
+      if (mv.map === mp && mv.x === x && mv.y === y && t - mv.sent < 20000 && t - mv.moved < 3000) return true;
       mv.x = x; mv.y = y; mv.sent = t; mv.moved = t; mv.map = mp;
       if (typeof hero.autoGoTo === 'function') { hero.autoGoTo({ x, y }); return true; }
       if (typeof hero.goTo === 'function') { hero.goTo({ x, y }); return true; }
@@ -1140,13 +1140,15 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.25', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.26', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
   // ---------- API do konsoli ----------
   // publiczne API nawigacji dla innych modułów (np. Elita II): jeden krok w stronę mapy docelowej; wywołuj co ~1,2 s
   const sv = { k: null, px: -1, py: -1, t: 0 };
+  let navLock = null;                                  // trasa liczona raz: dla danej mapy i celu zapamiętany następny przeskok (mapa) – bez przeliczania co 1,2 s; ważna 45 s albo do zmiany mapy/celu
+  const lockStep = (key, cur, hop, hp) => { const r = stepVia(cur, hop, hp); if (/^brak przej|nieznana|niedostępne/.test(r)) navLock = null; else navLock = { key, hop, t: (navLock && navLock.key === key && navLock.hop === hop) ? navLock.t : Date.now() }; return r; };
   function stepVia(cur, hop, hp) {                    // idź do przejścia z bieżącej mapy do mapy hop (tylko w obszarze, w którym stoimy – jeśli wiadomo)
     const m = db.maps[cur]; if (!m) return 'nieznana mapa ' + cur;
     const lg = hasCg(m) ? String(liveGroup(cur)) : null;
@@ -1178,8 +1180,10 @@ try {
     try {
       const e = E(); if (!e || !ready()) return 'gra nie gotowa';
       const cur = String(e.map.d.id); target = String(target); if (cur === target) return 'na miejscu';
-      const hp = [e.hero.d.x | 0, e.hero.d.y | 0], hop = nextHop(cur, hp, target); if (hop === null) return 'brak trasy do mapy ' + target;
-      return stepVia(cur, hop, hp);
+      const hp = [e.hero.d.x | 0, e.hero.d.y | 0], key = cur + '>' + target;
+      if (navLock && navLock.key === key && Date.now() - navLock.t < 45000) return lockStep(key, cur, navLock.hop, hp);
+      const hop = nextHop(cur, hp, target); if (hop === null) return 'brak trasy do mapy ' + target;
+      return lockStep(key, cur, hop, hp);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
   }
   // jak navStep, ale celem jest punkt (x,y) na mapie: gdy leży w innym obszarze tej mapy (np. za jaskiniami), trasa prowadzi tak, by wejść w ten obszar
@@ -1190,13 +1194,15 @@ try {
       const tg = spotAreas(target, x, y), lg = hasCg(m) ? String(liveGroup(cur)) : null;
       if (cur === target) { if (!tg || lg === null || tg.includes(lg)) return 'na miejscu'; }
       else if (!tg) return navStep(target);
+      const key = cur + '>' + target + '@' + x + ',' + y + '/' + lg;
+      if (navLock && navLock.key === key && Date.now() - navLock.t < 45000) return lockStep(key, cur, navLock.hop, hp);
       const r = dijkstra(cur, hp, 0, e.hero.d.lvl, lg); let bk = null;
       tg.forEach(g => { const k = target + '@' + g; if (r.best[k] && k !== r.start && (bk === null || r.best[k].t < r.best[bk].t)) bk = k; });
       if (bk === null) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
       { const ch = [bk]; let q = bk; while (r.prev[q] !== undefined) { q = r.prev[q]; ch.unshift(q); } navStepPos.last = { start: lg, cel: tg, trasa: ch.join(' > ') }; }
       let c = bk; while (r.prev[c] !== undefined && r.prev[c] !== r.start) c = r.prev[c];
       if (r.prev[c] === undefined) return 'brak trasy do obszaru ' + tg.join('/') + ' mapy ' + target;
-      return stepVia(cur, mapOf(c), hp);
+      return lockStep(key, cur, mapOf(c), hp);
     } catch (err) { return 'błąd nawigacji: ' + err.message; }
   }
   function costTo(fromMap, fromPos, targets) {          // szacowany czas (s) dojścia z mapy/pozycji do dowolnej z map-celów; Infinity, gdy brak trasy
@@ -2240,10 +2246,12 @@ try {
   function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
   // teleport z torby, jeśli z jego miejsca docelowego jest bliżej do mapy potwora niż pieszo z obecnego miejsca
   const TP_MARGIN_S = 12, TP_USE_S = 4;
+  let tpEvalAt = 0;
   function tryTeleport(ids, j) {                                                                         // jeden teleport na zadanie – po nim dalej pieszo
     try {
       const h = window.HHX; if (!h || !h.tps || !h.costTo) return false;
       S.tpBad = S.tpBad || {}; const t0 = now();
+      if (!S.tpTry && t0 - tpEvalAt < 5000) return false; tpEvalAt = t0;                                  // wycena teleportu (kosztowne liczenie tras) co 5 s, nie co tik
       if (S.tpTry) {                                                                                     // sprawdź, czy poprzednie użycie zadziałało (mapa się zmieniła)
         if (String(E().map.d.id) !== String(S.tpTry.map)) { S.tpTry = null; return false; }
         if (t0 - S.tpTry.t < 6000) return true;                                                          // czekamy na przeniesienie
@@ -2527,7 +2535,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.15', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.16', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 

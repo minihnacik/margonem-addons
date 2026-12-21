@@ -337,10 +337,12 @@
   function goMap(mapId) { const h = window.HHX; if (!h || !h.navStep) return 'brak HeroHunta (włącz moduł HeroHunt)'; return h.navStep(mapId); }
   // teleport z torby, jeśli z jego miejsca docelowego jest bliżej do mapy potwora niż pieszo z obecnego miejsca
   const TP_MARGIN_S = 12, TP_USE_S = 4;
+  let tpEvalAt = 0;
   function tryTeleport(ids, j) {                                                                         // jeden teleport na zadanie – po nim dalej pieszo
     try {
       const h = window.HHX; if (!h || !h.tps || !h.costTo) return false;
       S.tpBad = S.tpBad || {}; const t0 = now();
+      if (!S.tpTry && t0 - tpEvalAt < 5000) return false; tpEvalAt = t0;                                  // wycena teleportu (kosztowne liczenie tras) co 5 s, nie co tik
       if (S.tpTry) {                                                                                     // sprawdź, czy poprzednie użycie zadziałało (mapa się zmieniła)
         if (String(E().map.d.id) !== String(S.tpTry.map)) { S.tpTry = null; return false; }
         if (t0 - S.tpTry.t < 6000) return true;                                                          // czekamy na przeniesienie
@@ -624,6 +626,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.15', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.16', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
