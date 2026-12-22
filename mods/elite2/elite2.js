@@ -298,7 +298,8 @@
       document.querySelectorAll('.gargonem-timer').forEach(n => {
         const nm = n.querySelector('.gargonem-timer-name'), tm = n.querySelector('.gargonem-timer-time'); if (!nm || !tm) return;
         const mo = byName[Logic.norm(nm.textContent)], x = /(-?)(\d+):(\d\d):(\d\d)/.exec(tm.textContent || ''); if (!mo || !x) return;      // lokalny minutnik ma pierwszeństwo przed Lootlogiem (Lootlog tylko uzupełnia)
-        d[mo[0]] = { sec: (+x[2] * 3600 + +x[3] * 60 + +x[4]) * (x[1] ? -1 : 1), state: x[1] ? 'over' : 'before', players: d[mo[0]] ? d[mo[0]].players : 0 };
+        const sec = (+x[2] * 3600 + +x[3] * 60 + +x[4]) * (x[1] ? -1 : 1), w = Logic.respawnWindow(mo[2], S.mult), toMin = sec - (w[1] - w[0]);     // lokalny minutnik odlicza do MAKSYMALNEGO czasu respawnu: czas do minimum = czas na minutniku − długość okna
+        d[mo[0]] = { sec: sec < 0 ? sec : toMin > 0 ? toMin : sec, state: sec < 0 ? 'over' : toMin > 0 ? 'before' : 'window', players: d[mo[0]] ? d[mo[0]].players : 0 };
       });
     } catch (err) {}
     S.dom = S.dom || {}; S.kills = S.kills || {};
@@ -630,6 +631,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.18', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.19', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
