@@ -2438,6 +2438,10 @@ try {
       if (j && j.wait && j.stage !== 'hunt-fight' && !standing) { const pl0 = plan(), o = pl0.find(r => r.c && String(r.m[0]) !== String(j.mon) && rankOf(r) <= 2), cr = pl0.find(r => String(r.m[0]) === String(j.mon)); if (o && !(cr && rankOf(cr) <= rankOf(o))) { log('okno respawnu: ' + o.m[1] + ' – przerywam czekanie'); S.job = null; save(); return; } }   // czekamy na potwora bez timera, ale otwarte okno ma pierwszeństwo
       if (j && S.sel[j.mon] && S.sel[j.mon].char && String(S.sel[j.mon].char) !== String(j.char) && !inBattle()) { log('zadanie na innej postaci niż wybrana – wybieram od nowa'); S.job = j = null; save(); }       // postać wybrana ręcznie ma pierwszeństwo nad zapamiętanym zadaniem
       if (j && !(S.sel[j.mon] && S.sel[j.mon].on)) { S.job = j = null; save(); }                               // potwór odznaczony – porzuć zadanie
+      if (j && String(j.char) !== me() && j.stage !== 'relog') {                                            // jesteśmy na innej postaci niż przypisana do zadania (np. po śmierci/ręcznym relogu) – nigdy nie idziemy tą cudzą na potwora
+        if (((S.dead || {})[j.char] > now())) { log('postać przypisana do ' + j.mon + ' nie żyje – zadanie anulowane'); S.job = j = null; save(); }       // martwa: zadanie na ten potwór czeka, aż wstanie
+        else { j.stage = 'relog'; j.relogAt = 0; j.relogTry = 0; save(); }
+      }
       if (!j) {
         let cand = open(), wait = false;
         if (!cand) { cand = plan().find(r => r.c); wait = !!cand && cand.st.s !== 'up'; }
@@ -2540,7 +2544,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.19', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.20', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
