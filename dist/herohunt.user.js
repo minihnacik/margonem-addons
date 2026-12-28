@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.26
+// @version      4.27
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -416,6 +416,17 @@
   // ---------- przystanki: pokrycie okręgami + kolejność (komiwojażer) ----------
   const RE = () => CFG.DETECT_R - CFG.DETECT_MARGIN;
   const ed = (a, b) => (!a || !b) ? CFG.UNKNOWN_TILES : Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function walkR(mapId, a, node, fromA) {                          // koszt „podejścia na zasięg” przystanku: nie trzeba dojść na sam resp – wystarczy stanąć w promieniu detekcji (np. przy krawędzi kolizji za murem)
+    const base = walkT(mapId, a, node.c, fromA, null), g = geoOf(mapId); if (!g || !a || !node.sp || !node.sp.length) return base;
+    const m = db.maps[String(mapId)], ia = ptIdx(g, m, a, fromA); if (ia < 0) return base;
+    const T = g.n + g.sp.length, R = RE(); let best = base;
+    for (let q = 0; q < T; q++) {                                   // punkty znane z geometrii (przejścia i respy), z których widać wszystkie respy przystanku
+      const v = g.D[ia * T + q]; if (v < 0 || (best !== null && v >= best)) continue;
+      const pq = q < g.n ? [m.gw[q].x, m.gw[q].y] : g.sp[q - g.n].split(',').map(Number);
+      if (node.sp.every(sp => ed(pq, sp) <= R)) best = v;
+    }
+    return best;
+  }
   // ---------- droga po terenie (siatka kolizji Engine.map.col) ----------
   let wf = { map: null, fields: {}, v0: 0 };
   function blockedFn() {
@@ -540,7 +551,7 @@
   function planFrom(label, startMap, startPos, t0, hero, lvl, name, forced) {
     const sm = String(startMap), sec = CFG.SEC_PER_TILE, R1 = RE(), bad = [];
     const dRes = dijkstra(sm, startPos, t0, lvl, sm === String(E().map.d.id) ? liveGroup(sm) : null), dS = dRes.best;
-    const entry = (res, n) => { const b = res.best[nk(n)]; if (!b) return null; const pv = res.prev[nk(n)], w = pv !== undefined ? walkT(n.map, b.pos, n.c, mapOf(pv), null) : null; return { t: b.t, pos: b.pos, w: w !== null ? w : ed(b.pos, n.c) }; };   // dojście z miejsca wejścia do przystanku: prawdziwe kolizje albo linia prosta
+    const entry = (res, n) => { const b = res.best[nk(n)]; if (!b) return null; const pv = res.prev[nk(n)], w = pv !== undefined ? walkR(n.map, b.pos, n, mapOf(pv)) : null; return { t: b.t, pos: b.pos, w: w !== null ? w : ed(b.pos, n.c) }; };   // dojście z miejsca wejścia do przystanku: prawdziwe kolizje albo linia prosta
     const nodes = [];                                          // przystanki wszystkich map
     hero.maps.map(String).forEach(id => {
       const sp = spotsOf(hero, id).filter(q => !name || !isChecked(name, id, q));
@@ -557,7 +568,7 @@
       const key = nk(i) + ':' + i.c; const res = cache[key] || (cache[key] = dijkstra(i.map, i.c, 0, lvl, i.grp));
       nodes.forEach((j, jj) => {
         if (ii === jj) { D[ii * N + jj] = 1e9; return; }
-        if (nk(i) === nk(j)) { const w = walkT(i.map, i.c, j.c, null, null); D[ii * N + jj] = legc(j, (w !== null ? w : ed(i.c, j.c)) * sec); return; }
+        if (nk(i) === nk(j)) { const w = walkR(i.map, i.c, j, null); D[ii * N + jj] = legc(j, (w !== null ? w : ed(i.c, j.c)) * sec); return; }
         const b = entry(res, j); D[ii * N + jj] = b ? legc(j, b.t + b.w * sec) : 1e9;
       });
     });
@@ -575,7 +586,7 @@
         const seg = []; for (let c = nk(st); c !== start; c = prev[c]) seg.unshift(mapOf(c));
         path.push(...seg); t = best[nk(st)].t; pos = best[nk(st)].pos; via = seg.slice(0, -1); via0 = prev[nk(st)] !== undefined ? mapOf(prev[nk(st)]) : null;
       }
-      t += legc(st, (nk(st) === nk(cur) ? (walkT(st.map, pos, st.c, null, null) ?? ed(pos, st.c)) : (via0 !== null ? (walkT(st.map, pos, st.c, via0, null) ?? ed(pos, st.c)) : ed(pos, st.c))) * sec);
+      t += legc(st, (nk(st) === nk(cur) ? (walkR(st.map, pos, st, null) ?? ed(pos, st.c)) : (via0 !== null ? (walkR(st.map, pos, st, via0) ?? ed(pos, st.c)) : ed(pos, st.c))) * sec);
       let v = order[order.length - 1];
       if (!v || nk(v) !== nk(st) || nk(cur) !== nk(st)) { v = { map: st.map, grp: st.grp, t, pts: [], cov: [], n: 0, via }; order.push(v); }
       v.t = t; v.pts.push(st.c); v.cov.push(st.n); v.n = v.pts.length;
@@ -983,7 +994,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.26', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.27', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
