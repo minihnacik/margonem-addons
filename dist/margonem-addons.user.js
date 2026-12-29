@@ -2413,7 +2413,8 @@ try {
     const rows = act.map(m => { const st = statusOf(m), c = Logic.pick(availChars(), m, DIFF0, S.sel[m[0]].char); return { m, st, c }; });
     LEAD_S = PARK_LEAD_S;                  // są potwory bez timera → wyprzedzenie 30 s; wszystkie timery znane → idziemy wg najniższego timera
     const rank = rankOf;
-    const key = r => (r.st.s === 'unknown' || r.st.s === 'up') ? ((S.visit || {})[r.m[0]] || 0) : (r.st.left || 0);                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
+    const toMax = r => { const w = Logic.respawnWindow(r.m[2], S.mult); return (r.st.left || 0) + (r.st.s === 'down' ? w[1] - w[0] : 0); };      // czas do MAKSYMALNEGO respawnu: dla okna otwartego left to już czas do maksimum, dla odliczającego (left = czas do minimum) dodajemy długość okna
+    const key = r => (r.st.s === 'unknown' || r.st.s === 'up') ? ((S.visit || {})[r.m[0]] || 0) : (rank(r) === 0 ? toMax(r) : (r.st.left || 0));                                  // najkrótszy czas do respawnu wygrywa (bez „kosztu przelogowania” – różnica nawet 10 s ma decydować)   // bez timera: najdawniej sprawdzany pierwszy (rotacja)                                         // w obrębie grupy: najmniejszy czas do respawnu
     const here = r => (r.c && String(r.c.id) === me() ? 0 : 1);                                           // przy remisie – bez przelogowania
     const near = r => { const k = rank(r); return k >= 1 && k <= 2 && locHere(r.m) >= 0 ? 0 : 1; };              // bez okna na liście: najpierw elity, które mają miejsce na mapie, na której stoimy (bez wychodzenia z mapy)
     return rows.sort((a, b) => rank(a) - rank(b) || near(a) - near(b) || key(a) - key(b) || here(a) - here(b) || a.m[2] - b.m[2]);
@@ -2555,7 +2556,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.20', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.21', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
