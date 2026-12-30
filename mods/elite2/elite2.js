@@ -397,8 +397,8 @@
     if (Math.max(Math.abs(d.x - t[4]), Math.abs(d.y - t[5])) > 2) walkTo(t[4], t[5]); else S.park.txt = 'stoję przy ' + t[1];
     return true;
   }
-  function nearSpot(m, h) {                                                                // „na miejscu”: ≤2 pola od respawnu albo ≤5 pól i w tym samym obszarze mapy (nie trzeba schodzić na samo pole)
-    const dd = Math.max(Math.abs(m[4] - h.x), Math.abs(m[5] - h.y)); if (dd <= 2) return true; if (dd > 5) return false;
+  function nearSpot(m, h) {                                                                // „na miejscu”: ≤2 pola od respawnu albo ≤8 pól i w tym samym obszarze mapy (nie trzeba schodzić na samo pole)
+    const dd = Math.max(Math.abs(m[4] - h.x), Math.abs(m[5] - h.y)); if (dd <= 2) return true; if (dd > 8) return false;
     try { return !!(window.HHX && window.HHX.spotAreas && String(E().map.d.id) === String(m[3]) && (() => { const a = window.HHX.spotAreas(m[3], m[4], m[5]), lg = window.HHX.liveGroup ? window.HHX.liveGroup(m[3]) : null; return !a || lg == null || a.includes(String(lg)); })()); } catch (err) { return false; }
   }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
@@ -640,6 +640,6 @@
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.22', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.23', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
