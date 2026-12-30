@@ -1151,7 +1151,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.27', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.28', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1258,7 +1258,7 @@ try {
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    nearTarget, addNpcGate, navStep, navStepPos, spotAreas, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    nearTarget, addNpcGate, navStep, navStepPos, spotAreas, liveGroup, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
@@ -2317,6 +2317,10 @@ try {
     if (Math.max(Math.abs(d.x - t[4]), Math.abs(d.y - t[5])) > 2) walkTo(t[4], t[5]); else S.park.txt = 'stoję przy ' + t[1];
     return true;
   }
+  function nearSpot(m, h) {                                                                // „na miejscu”: ≤2 pola od respawnu albo ≤5 pól i w tym samym obszarze mapy (nie trzeba schodzić na samo pole)
+    const dd = Math.max(Math.abs(m[4] - h.x), Math.abs(m[5] - h.y)); if (dd <= 2) return true; if (dd > 5) return false;
+    try { return !!(window.HHX && window.HHX.spotAreas && String(E().map.d.id) === String(m[3]) && (() => { const a = window.HHX.spotAreas(m[3], m[4], m[5]), lg = window.HHX.liveGroup ? window.HHX.liveGroup(m[3]) : null; return !a || lg == null || a.includes(String(lg)); })()); } catch (err) { return false; }
+  }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
     const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
     console.log('[Elita2] atak', cmd, { npc: { id: d.id, nick: d.nick, x: d.x, y: d.y, tpl: d.tpl, wt: d.wt, type: d.type }, hero: { x: hd.x, y: hd.y }, bitwa: !!(e.battle && e.battle.show) });
@@ -2485,7 +2489,7 @@ try {
         if (j.fought) { S.kills[m[0]] = now(); S.skip = S.skip || {}; S.skip[m[0]] = now() + SKIP_MS; S.job = null; save(); lastStep = 0; log('zabity', m[1], '– następny respawn ok.', Math.round(Logic.respawnSec(m[2], S.mult)), 's'); return; }
         if (!d && !j.fought && now() - (j.huntAt || j.t) > 4000 && pastMax(m) && missed(m)) { lastStep = 0; return; }
         if (!d) {                                                                                       // elity nie widać: mgła wojny – trzeba podejść pod jej miejsce, dopiero potem wiadomo, czy stoi
-          const e = E().hero.d, atSpot = Math.max(Math.abs(m[4] - e.x), Math.abs(m[5] - e.y)) <= 2, st = statusOf(m).s;
+          const e = E().hero.d, atSpot = nearSpot(m, e), st = statusOf(m).s;
           if (!atSpot) { j.arriveAt = 0; if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } return; }       // spot w innym obszarze mapy (np. za jaskiniami) – HeroHunt wyznacza drogę przez inne mapy
           if (!j.arriveAt) j.arriveAt = now();
           const waited = now() - j.arriveAt;
@@ -2498,7 +2502,7 @@ try {
           return; }
         const dist = Math.max(Math.abs(d.x - E().hero.d.x), Math.abs(d.y - E().hero.d.y));
         if (noHit) {                                                                                      // „nie bij”: stoimy w miejscu respawnu – nie podchodzimy do potwora i nie atakujemy
-          const hh = E().hero.d, away = Math.max(Math.abs(m[4] - hh.x), Math.abs(m[5] - hh.y)) > 2;
+          const hh = E().hero.d, away = !nearSpot(m, hh);
           if (away && !j.stoodAtSpot) { if (now() - lastStep > 1200) { lastStep = now(); let nr = 'na miejscu'; try { if (window.HHX && window.HHX.navStepPos) nr = window.HHX.navStepPos(m[3], m[4], m[5]); } catch (err) {} if (nr === 'na miejscu' || /^brak trasy|nieznana|nie gotowa|błąd/.test(nr)) walkTo(m[4], m[5]); } }
           else j.stoodAtSpot = true;
           return; }
@@ -2556,7 +2560,7 @@ try {
     });
     const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
-  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.21', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
+  if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.22', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
 })();
 
