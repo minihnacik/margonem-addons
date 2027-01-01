@@ -622,7 +622,7 @@
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
-    const ib = el('button', 'Zapraszanie do grupy: ' + (S.invOn ? 'WŁ.' : 'wył.'), () => { S.invOn = !S.invOn; save(); render(); }, 'margin-bottom:6px;padding:3px 8px;cursor:pointer;color:' + (S.invOn ? '#9f9' : '#ccc'));
+    const ib = el('button', 'Zapraszanie do grupy: ' + (S.invOn ? 'WŁ.' : 'wył.'), () => { S.invOn = !S.invOn; save(); render(); }, 'margin-bottom:6px;cursor:pointer;display:block' + (S.invOn ? ';background:#2e7d32;color:#fff;font-weight:bold' : ''));
     ib.title = 'Gdy włączone, automatycznie zaprasza do grupy graczy z mapy (każdego najwyżej raz na 3 min)'; root.appendChild(ib);
     const tt = el('div', null, null, 'margin-bottom:6px;padding:4px;border:1px solid #333');
     const ton = el('input'); ton.type = 'checkbox'; ton.checked = !!S.titanOn; ton.onchange = () => { S.titanOn = ton.checked; S.parkTry = 0; save(); render(); };
