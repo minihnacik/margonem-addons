@@ -401,6 +401,27 @@
     const dd = Math.max(Math.abs(m[4] - h.x), Math.abs(m[5] - h.y)); if (dd <= 2) return true; if (dd > 8) return false;
     try { return !!(window.HHX && window.HHX.spotAreas && String(E().map.d.id) === String(m[3]) && (() => { const a = window.HHX.spotAreas(m[3], m[4], m[5]), lg = window.HHX.liveGroup ? window.HHX.liveGroup(m[3]) : null; return !a || lg == null || a.includes(String(lg)); })()); } catch (err) { return false; }
   }
+  // =============== ZAPRASZANIE DO GRUPY ===============
+  // przycisk w panelu: gdy włączony, co ~2 s zaprasza do grupy jednego gracza z mapy (komenda gry party&a=inv&id=…), każdego najwyżej raz na 3 min
+  const INV = { at: 0, sent: {}, log: [] };
+  function partyIds() {                                                                  // id graczy już w naszej grupie (różne wersje gry trzymają je w różnych polach)
+    const ids = new Set();
+    try { const pt = E().party; const src = pt && (pt.list || pt.members || (typeof pt.getMembers === 'function' && pt.getMembers()) || pt.d); if (src) Object.values(src).forEach(x => { const d = (x && x.d) || x; if (d && d.id != null) ids.add(String(d.id)); }); } catch (err) {}
+    return ids;
+  }
+  function inviteTick() {
+    if (!S.invOn || !E() || typeof window._g !== 'function') return;
+    const t = now(); if (t - INV.at < 2000) return; INV.at = t;
+    try {
+      const e = E(); if (e.battle && e.battle.show) return;
+      const me_ = String((e.hero.d || {}).id), pids = partyIds();
+      const list = Object.values((e.others && e.others.getDrawableList && e.others.getDrawableList()) || {}).map(o => o.d || o).filter(d => d && d.id != null && String(d.id) !== me_ && !pids.has(String(d.id)) && !(INV.sent[d.id] > t - 180000));
+      if (!list.length) return;
+      list.sort((a, b) => Math.max(Math.abs(a.x - e.hero.d.x), Math.abs(a.y - e.hero.d.y)) - Math.max(Math.abs(b.x - e.hero.d.x), Math.abs(b.y - e.hero.d.y)));
+      const d = list[0]; INV.sent[d.id] = t; window._g('party&a=inv&id=' + d.id);
+      INV.log.push(new Date(t).toLocaleTimeString() + ' ' + (d.nick || d.id)); if (INV.log.length > 30) INV.log.shift();
+    } catch (err) {}
+  }
   function attack(d) {                                                                // atak NPC: dokładnie to polecenie, które gra wysyła przy ręcznym ataku (podsłuch _g)
     const e = E(), cmd = 'fight&a=attack&id=-' + d.id + '&ff=1', hd = e.hero.d;
     console.log('[Elita2] atak', cmd, { npc: { id: d.id, nick: d.nick, x: d.x, y: d.y, tpl: d.tpl, wt: d.wt, type: d.type }, hero: { x: hd.x, y: hd.y }, bitwa: !!(e.battle && e.battle.show) });
@@ -601,6 +622,8 @@
     const mult = el('input'); mult.type = 'number'; mult.step = '0.1'; mult.value = S.mult; mult.style.width = '48px'; mult.onchange = () => { S.mult = +mult.value || 1; save(); render(); };
     top.append(el('span', 'mnożnik odradzania (Nyras = 3)'), mult); root.appendChild(top);
     root.appendChild(el('div', 'Postacie na Nyras (' + chars().length + '): ' + (chars().map(c => c.nick + ' ' + c.lvl).join(', ') || 'brak'), null, 'margin-bottom:6px;color:#aab'));
+    const ib = el('button', 'Zapraszanie do grupy: ' + (S.invOn ? 'WŁ.' : 'wył.'), () => { S.invOn = !S.invOn; save(); render(); }, 'margin-bottom:6px;padding:3px 8px;cursor:pointer;color:' + (S.invOn ? '#9f9' : '#ccc'));
+    ib.title = 'Gdy włączone, automatycznie zaprasza do grupy graczy z mapy (każdego najwyżej raz na 3 min)'; root.appendChild(ib);
     const tt = el('div', null, null, 'margin-bottom:6px;padding:4px;border:1px solid #333');
     const ton = el('input'); ton.type = 'checkbox'; ton.checked = !!S.titanOn; ton.onchange = () => { S.titanOn = ton.checked; S.parkTry = 0; save(); render(); };
     tt.append(el('label', null, null, 'font-weight:bold').appendChild(ton).parentNode, el('span', ' Obstawiaj tytana w przerwach między elitami (postać stoi na respawnie tytana; gdy elita wchodzi w okno – przelogowanie, zbicie i powrót)', null, 'color:#cdb'));
@@ -629,7 +652,7 @@
     filter.oninput = draw; draw();
   }
 
-  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { avatarDebug: id => JSON.stringify({ szukana: worldChars().find(x => String(x.id) === String(id)), awatary: avatars().map(a => ({ i: a.i, tip: a.tip, disabled: a.disabled, bg: a.bg.slice(-40), dymek: (() => { try { const t = E().tips.getTip(a.tip); return (typeof t === 'string' ? t : JSON.stringify(t) || '').replace(/<[^>]*>/g, ' ').slice(0, 80); } catch (err) { return '?'; } })() })), wybrany: (avatarOf(id) || {}).i }), TITANS, parkStep, walkLog: () => WL.map(x => JSON.stringify(x)).join("\n"), logic: Logic, S, LOCS, locsOf, curMon, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
+  const Elita2 = (typeof window !== 'undefined' ? window : {}).Elita2 = { inv: INV, avatarDebug: id => JSON.stringify({ szukana: worldChars().find(x => String(x.id) === String(id)), awatary: avatars().map(a => ({ i: a.i, tip: a.tip, disabled: a.disabled, bg: a.bg.slice(-40), dymek: (() => { try { const t = E().tips.getTip(a.tip); return (typeof t === 'string' ? t : JSON.stringify(t) || '').replace(/<[^>]*>/g, ' ').slice(0, 80); } catch (err) { return '?'; } })() })), wybrany: (avatarOf(id) || {}).i }), TITANS, parkStep, walkLog: () => WL.map(x => JSON.stringify(x)).join("\n"), logic: Logic, S, LOCS, locsOf, curMon, plan, probe, relogTo, attack, readMe, readAccountChars, readTimerTiles, spy, why: () => JSON.stringify({ auto: S.auto, job: S.job, ja: me(), pomijane: Object.keys(S.skip || {}).filter(k => S.skip[k] > now()).map(k => (Logic.mon(k) || [])[1] + ' jeszcze ' + Math.round((S.skip[k] - now()) / 1000) + ' s'), podsumowanie: summary(), potwory: plan().map(r => ({ nazwa: r.m[1], status: r.st.s, pozostalo: r.st.left, postac: r.c ? r.c.nick : null, timer: (S.dom || {})[r.m[0]] ? ((S.dom[r.m[0]].sec - Math.round((now() - S.dom[r.m[0]].at) / 1000)) + ' s (odczyt ' + Math.round((now() - S.dom[r.m[0]].at) / 1000) + ' s temu)') : 'brak kafelka' })) }, null, 1), probe2, avatars, clickAvatar, step: loop, routes: () => { const h = window.HHX, out = {}; (Logic.MON || MON).forEach(m => { const ids = mapIdsFor(m); let best = 'mapa nieznana'; ids.forEach(id => { const r = h.routeInfo(id); if (/^ok|miejscu/.test(r) || /nieznana/.test(best)) best = r; }); out[m[1] + ' (' + m[6] + ')'] = best; }); const bad = Object.keys(out).filter(k => !/^ok|miejscu/.test(out[k])); return JSON.stringify({ z: (() => { try { return E().map.d.name + ' #' + E().map.d.id; } catch (err) { return '?'; } })(), bez_trasy: bad.map(k => k + ': ' + out[k]), ok: Object.keys(out).length - bad.length }, null, 1); },
     setRelog: fn => { S.relog = { fn: String(fn) }; save(); return 'zapisano' }, killNow: id => { S.kills[id] = now(); save(); } };
   function start(a) {
     api = a; const sv = api.storage.get('state', null); if (sv) Object.assign(S, sv); if ((S.v || 0) < 2) { S.v = 2; S.kills = {}; S.skip = {}; S.dom = {}; S.ign = {}; S.job = null; }   /* wyczyść błędne „zabicia” zapisane przez poprzednie wersje */ Object.keys(S.sel || {}).forEach(k => { if (S.sel[k] && S.sel[k].diff === 13) S.sel[k].diff = DIFF0; }); root = api.container;
@@ -638,7 +661,7 @@
       const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
       S.auto = !S.auto; if (S.auto) claim(); if (!S.auto) S.job = null; save(); log('skrót I: ' + (S.auto ? 'START' : 'STOP')); try { render(); } catch (err) {}
     });
-    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(inviteTick, 1000); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.23', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
