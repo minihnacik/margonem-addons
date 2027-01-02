@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HeroHunt (samodzielny)
 // @namespace    hhx.margonem
-// @version      4.28
+// @version      4.29
 // @description  Trasa po respawnach herosa, marsz klawiszem T
 // @match        https://*.margonem.pl/*
 // @match        https://*.margonem.com/*
@@ -56,6 +56,7 @@
   db.arr = stored.arr || {};
   db.arrg = stored.arrg || {};                // miejsce lądowania osobno dla każdego przejścia: 'mapaZ:x,y' -> [x,y] (pary map mogą łączyć się kilkoma przejściami)
   db.routes = Object.assign({ 'Tepeyollotl': [5704,5703,5702,5701,5700,5699,5698,5697,5696,1926,5677,5678,5679,5680,5681,5682,5683,5684,5683,5682,5681,5680,5679,5678,5677,1926,5687,5688,5689,5690,5691,5692,5693,5694,5693,5692,5691,5690,5689,5688,5687,1926,1901,5668,5667,5669,5670,5671,5670,5668,5666,5665,5664,1901], 'Złodziej': [33,161,2349,161,33,162,2010,162,33,219,2016,2017,2018,33,157,2011,33,220,2341,2342,33,43,221,244,2350,2351,2352,248,247,249,250,251,252,2308,2324,4151,4528,4151] }, stored.routes || {});     // trasy wzorcowe z rojv.pl (można nadpisać: HHX.route)            // trasy własne: heros -> [id map w kolejności]
+  db.spotArea = stored.spotArea || {};          // obszary map, w których leżą respawny (uczone przy wizycie) – muszą przetrwać przeładowanie strony (relog na inną postać)
   db.pen = stored.pen || {};                  // kary czasu (s) za przejście przez mapę tranzytem – ustawiane ręcznie: HHX.pen('nazwa', sekundy)
   db.checked = stored.checked || {};          // sprawdzone respy: 'heros|mapa|x,y' -> czas
   db.heroes = JSON.parse(JSON.stringify(HEROES_BASE));
@@ -94,7 +95,7 @@
     try {
       const maps = {}; Object.keys(db.maps).forEach(k => { if (db.maps[k].L) maps[k] = db.maps[k]; });
       const heroes = {}; Object.keys(db.heroes).forEach(n => { if (!HEROES_BASE[n]) heroes[n] = db.heroes[n]; });
-      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, arrg: db.arrg, checked: db.checked, pen: db.pen, routes: db.routes }));
+      localStorage.setItem(CFG.KEY, JSON.stringify({ maps, heroes, arr: db.arr, arrg: db.arrg, checked: db.checked, pen: db.pen, routes: db.routes, spotArea: db.spotArea }));
     } catch (e) {}
   }, 1500); };
   let arrCache = {};
@@ -994,7 +995,7 @@
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.28', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.29', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
