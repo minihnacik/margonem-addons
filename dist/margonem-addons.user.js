@@ -1133,6 +1133,9 @@ try {
   // ---------- pętla ----------
   let lastMap = null, lastPos = null, n = 0;
   let geoAt = 0;
+  const watch = {};                                                // punkty do nauczenia obszarów: mapa -> [[x,y],...] (rejestrują je inne moduły, np. Elity)
+  function watchSpots(list) { (list || []).forEach(q => { const k = String(q[0]); (watch[k] = watch[k] || []); if (!watch[k].some(p => p[0] === q[1] && p[1] === q[2])) watch[k].push([q[1], q[2]]); }); }
+  function learnWatched(id) { (watch[String(id)] || []).forEach(p => { try { spotAreas(id, p[0], p[1]); } catch (err) {} }); }
   function tick() {
     if (!ready()) return;
     try { if (body && !active && !viewHero && listLvl !== E().hero.d.lvl) renderList(); } catch (err) {}      // poziom postaci doczytał się już po zbudowaniu listy (wolny komputer)
@@ -1144,7 +1147,7 @@ try {
       }
       scanMap(); readItems(); lastMap = id; geoAt = Date.now() + 1500;
     } else if (++n % 8 === 0) { scanMap(); }
-    if (geoAt && Date.now() > geoAt) { geoAt = 0; try { const cg0 = (db.maps[id] || {}).cg, sg0 = JSON.stringify(cg0); learnGeo(); if (active && JSON.stringify((db.maps[id] || {}).cg) !== sg0) { replan(); } } catch (err) { console.warn('[HHX] learnGeo', err); } }
+    if (geoAt && Date.now() > geoAt) { geoAt = 0; try { const cg0 = (db.maps[id] || {}).cg, sg0 = JSON.stringify(cg0); learnGeo(); learnWatched(id); if (active && JSON.stringify((db.maps[id] || {}).cg) !== sg0) { replan(); } } catch (err) { console.warn('[HHX] learnGeo', err); } }
     lastPos = pos;
     updateNext();
   }
@@ -1152,7 +1155,7 @@ try {
     const boot = setInterval(() => { if (ready()) { clearInterval(boot); buildUI(); let skip = 0; setInterval(() => { /* na wolnym komputerze pomijamy kolejne obiegi, gdy jeden trwał długo */ if (skip > 0) { skip--; return; } const t0 = Date.now(); try { tick(); } catch (err) { console.warn('[HeroHunt] tick', err); } skip = Math.min(8, Math.floor((Date.now() - t0) * 3 / CFG.TICK_MS)); }, CFG.TICK_MS); } }, 500);
   }
   if (window.MargoPanel) {                                         // jest panel dodatków: HeroHunt jest jego modułem
-    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.29', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
+    window.MargoPanel.register({ id: 'herohunt', name: 'HeroHunt', version: '4.30', description: 'Trasa po respawnach herosa, marsz klawiszem T.',
       init(api) { HOST = api.container; startHH(); } });
   } else startHH();                                                // tryb samodzielny
 
@@ -1259,7 +1262,7 @@ try {
     } catch (err) { return 'błąd: ' + err.message; }
   }
   window.HHX = {
-    nearTarget, addNpcGate, navStep, navStepPos, spotAreas, liveGroup, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
+    nearTarget, addNpcGate, navStep, navStepPos, spotAreas, liveGroup, watchSpots, routeInfo, routeDebug, costTo, useTp, tps: () => { try { return readItems(); } catch (err) { return []; } }, mergeInfo: () => ({ mapy: mergedMaps, przejscia: mergedGates }),
     gates: () => { const e = E(), id = String(e.map.d.id), m = db.maps[id] || { gw: [] }, hp = [e.hero.d.x | 0, e.hero.d.y | 0], W = e.map.size.x, H = e.map.size.y, f = field(hp), col = e.map.col;   // diagnostyka przejść bieżącej mapy: czy da się do nich dojść po kolizjach
       return m.gw.map((g, i) => { let reach = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = g.x + dx, y = g.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H && f[y * W + x] >= 0) reach = true; }
         const around = []; for (let dy = -2; dy <= 2; dy++) { let r = ''; for (let dx = -2; dx <= 2; dx++) { const x = g.x + dx, y = g.y + dy; r += (x < 0 || y < 0 || x >= W || y >= H) ? '#' : (dx === 0 && dy === 0 ? 'G' : ((col.check(x, y) | 0) !== wf.v0 ? '█' : (f[y * W + x] >= 0 ? '·' : '○'))); } around.push(r); }
@@ -2582,7 +2585,7 @@ try {
       const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
       S.auto = !S.auto; if (S.auto) claim(); if (!S.auto) S.job = null; save(); log('skrót I: ' + (S.auto ? 'START' : 'STOP')); try { render(); } catch (err) {}
     });
-    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); setInterval(inviteTick, 1000); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
+    const boot = setInterval(() => { if (E() && E().hero && E().hero.d && E().hero.d.lvl > 0) { clearInterval(boot); readMe(); readAccountChars(); save(); render(); hookWalk(); try { if (window.HHX && window.HHX.watchSpots) window.HHX.watchSpots(MON.flatMap(m => locsOf(m).map(l => [l[0], l[1], l[2]]))); } catch (err) {} setInterval(inviteTick, 1000); setInterval(loop, 800); setInterval(() => { try { readTimerTiles(); } catch (err) {} }, 2000);  setInterval(() => { try { readAccountChars(); if (readMe()) save(); } catch (err) {} }, 30000); } }, 800);
   }
   if (typeof window !== 'undefined' && window.MargoPanel) window.MargoPanel.register({ id: 'elite2', name: 'Elity (I + II)', version: '1.23', description: 'Polowanie na elity i elity II (+ obstawianie tytana w przerwach) – jeden start (I), wspólny plan i przelogowania między postaciami: wybór potworów, postać wg przewagi lvl, podróż, respawn.', init: start });
   else if (typeof module !== 'undefined') module.exports = Logic;
